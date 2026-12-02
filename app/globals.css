@@ -218,13 +218,47 @@ input[type="text"], .field input { flex: 1; min-width: 0; min-height: 48px; padd
 .toast .btn-quiet { color: var(--bg); text-decoration: underline; }
 .toast .btn-quiet:hover { background: transparent; }
 
-/* ---------- conceitos ---------- */
-.doc { max-width: 68ch; margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-2xl); display: grid; gap: var(--space-lg); }
-.doc h1 { font: 500 2.25rem/1.1 var(--font-chord); letter-spacing: -0.015em; }
-.doc-lead { color: var(--muted); }
-.concept-doc { display: grid; gap: var(--space-sm); justify-items: start; padding-top: var(--space-lg); border-top: 1px solid var(--line); scroll-margin-top: var(--space-lg); }
-.concept-doc h2 { font-size: 1.25rem; }
-.concept-doc p { line-height: 1.6; }
+/* ---------- conceitos: índice fixo + exemplo audível, no mesmo idioma da exploração ---------- */
+.cx { grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); }
+.cx-index { position: sticky; top: var(--space-md); max-height: calc(100dvh - 2 * var(--space-md)); overflow-y: auto; display: grid; gap: var(--space-md); align-content: start; }
+.cx-index h1 { font: 500 2rem/1.1 var(--font-chord); letter-spacing: -0.015em; }
+.cx-index .kbd-hint { margin: 0; }
+.cx-groups { display: grid; gap: var(--space-md); }
+.cx-group { display: grid; gap: var(--space-xs); }
+.cx-group .also-h { margin: 0; padding-inline: var(--space-sm); }
+.cx-group ul { display: grid; gap: 2px; }
+.cx-group a { display: grid; gap: 2px; padding: var(--space-sm); min-height: 48px; border-radius: var(--radius); text-decoration: none; color: var(--muted); transition: background-color 150ms var(--ease), color 150ms var(--ease); }
+.cx-group a:hover { background: var(--surface); color: var(--text); }
+.cx-group a[aria-current] { background: var(--surface-2); color: var(--text); }
+.cx-group a span { font-weight: 550; font-size: 0.9375rem; }
+.cx-group a small { font: 500 0.875rem/1.3 var(--font-chord); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.cx-detail { min-width: 0; display: grid; gap: var(--space-xl); animation: rise 220ms var(--ease); }
+.cx-head { display: grid; gap: var(--space-md); }
+.cx-head h2 { font: 500 2.25rem/1.12 var(--font-chord); letter-spacing: -0.015em; }
+.cx-text { color: var(--muted); font-size: 1.0625rem; line-height: 1.65; max-width: 66ch; }
+.cx-example { display: grid; gap: var(--space-md); justify-items: start; padding-block: var(--space-lg); border-block: 1px solid var(--line); }
+.cx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); width: 100%; }
+.cx-bar .seg { margin-left: auto; }
+.cx-steps { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.cx-steps li { display: flex; align-items: center; }
+.cx-steps li + li::before { content: "›"; color: var(--faint); padding: 0 var(--space-xs); }
+.cx-step { display: grid; justify-items: center; gap: 2px; min-width: 5rem; min-height: 64px; padding: var(--space-sm) var(--space-md); border-radius: var(--radius); border: 1px solid transparent; transition: background-color 200ms var(--ease), border-color 150ms var(--ease); }
+.cx-step:hover { background: var(--surface); }
+.cx-step[aria-pressed="true"] { background: var(--surface-2); border-color: var(--line); }
+.cx-step.is-playing { background: var(--surface-2); border-color: var(--accent); }
+.cx-chord { font-size: 2rem; line-height: 1.1; }
+.cx-rn { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cx-note { margin: 0; min-height: 0; font-size: 0.875rem; }
+.cx-view { display: grid; gap: var(--space-md); justify-items: start; width: 100%; }
+.cx-diagram { width: 100%; max-width: 36rem; }
+.cx-diagram .diagram { justify-items: stretch; }
+.cx-diagram .keys { height: 8.5rem; }
+.cx-pager { display: flex; justify-content: space-between; gap: var(--space-md); }
+.cx-pager a { display: grid; gap: 2px; padding: var(--space-sm) var(--space-md); border-radius: var(--radius); text-decoration: none; font-weight: 550; min-height: 48px; transition: background-color 150ms var(--ease); }
+.cx-pager a:hover { background: var(--surface); }
+.cx-pager a[rel="next"] { text-align: right; margin-left: auto; }
+.cx-pager small { color: var(--faint); font-weight: 400; font-size: 0.75rem; }
 
 /* ---------- responsivo ---------- */
 /* ---- diagramas de acorde (piano e braço) ---- */
@@ -243,6 +277,15 @@ input[type="text"], .field input { flex: 1; min-width: 0; min-height: 48px; padd
   .hero-chord { font-size: 3.75rem; }
   .top { padding: var(--space-sm) var(--space-md); gap: var(--space-md); }
   .pop { right: var(--space-md); top: 60px; }
+  .cx { grid-template-columns: 1fr; }
+  .cx-index { position: static; max-height: none; gap: var(--space-sm); }
+  .cx-index h1 { font-size: 1.75rem; }
+  .cx-groups { display: flex; gap: var(--space-sm); overflow-x: auto; scrollbar-width: thin; padding-bottom: var(--space-xs); margin-inline: calc(-1 * var(--space-md)); padding-inline: var(--space-md); }
+  .cx-group, .cx-group ul { display: contents; }
+  .cx-group .also-h { display: none; }
+  .cx-group a { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 0 var(--space-md); align-content: center; min-height: 44px; }
+  .cx-group a small { display: none; }
+  .cx-head h2 { font-size: 1.875rem; }
 }
 @media (max-width: 640px) {
   .has-cur { gap: var(--space-md); }
