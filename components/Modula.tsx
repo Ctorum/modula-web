@@ -5,7 +5,8 @@ import { playChord, playSequence, playTransition } from "@/lib/audio";
 import { shapes } from "@/lib/theory/fretboard";
 import { pianoForms } from "@/lib/theory/voicing";
 import { chordFromId, chordId, chordPcs, chordText, type Chord } from "@/lib/theory/chord";
-import { ALL_KEYS, analyze, FN_LABEL, inferKeys, type Fn } from "@/lib/theory/key";
+import { ALL_KEYS, analyze, inferKeys } from "@/lib/theory/key";
+import { describeChord } from "@/lib/theory/label";
 import { GROUPS, movesFrom, type Move } from "@/lib/theory/moves";
 import { keyName, noteName, type Key, type Prefs } from "@/lib/theory/names";
 import { progressionsApi, usePrefs, type Saved } from "@/lib/storage";
@@ -110,19 +111,7 @@ export function Modula() {
     return () => removeEventListener("keydown", k);
   }, []);
 
-  const heroLabel = (() => {
-    if (!cur || !ana) return null;
-    const K = keyName(key, prefs);
-    const fn: Fn = ana.kind === "borrowed" ? "B" : ana.fn;
-    const txt =
-      ana.kind === "diatonic" ? `${ana.roman} em ${K} · ${FN_LABEL[ana.fn]}`
-      : ana.kind === "secondary" ? `${ana.roman} · Dominante secundário em ${K}`
-      : ana.kind === "tritone" ? `${ana.roman} · Substituta de trítono em ${K}`
-      : ana.kind === "borrowed" ? `${ana.roman} · Empréstimo do modo paralelo de ${K}`
-      : ana.kind === "passing" ? `${ana.roman} · Diminuto de passagem em ${K}`
-      : `Fora de ${K}`;
-    return { fn, txt };
-  })();
+  const heroLabel = cur && ana ? describeChord(ana, key, prefs) : null;
 
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs({ ...prefs, [k]: v });
 
