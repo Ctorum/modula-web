@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { playChord, playSequence, playTransition } from "@/lib/audio";
-import { shapes } from "@/lib/theory/fretboard";
+import { capoShapes } from "@/lib/theory/fretboard";
 import { pianoForms } from "@/lib/theory/voicing";
 import { chordFromId, chordId, chordPcs, chordText, type Chord } from "@/lib/theory/chord";
 import { ALL_KEYS, analyze, FN_LABEL, inferKeys, type Fn } from "@/lib/theory/key";
 import { GROUPS, movesFrom, type Move } from "@/lib/theory/moves";
 import { keyName, noteName, type Key, type Prefs } from "@/lib/theory/names";
 import { progressionsApi, usePrefs, type Saved } from "@/lib/storage";
+import { CapoControl } from "./CapoControl";
 import { ChordDiagram } from "./ChordDiagram";
 import { ChordInput } from "./ChordInput";
 import { ChordName } from "./ChordName";
@@ -36,10 +37,10 @@ export function Modula() {
   const moves = useMemo(() => (cur ? movesFrom(cur, key, prefs) : []), [cur, key, prefs]);
   const ana = cur ? analyze(cur, key) : null;
   const guitar = prefs.instrument === "guitar";
-  const shapeList = useMemo(() => (cur && guitar ? shapes(cur) : []), [cur, guitar]);
+  const shapeList = useMemo(() => (cur && guitar ? capoShapes(cur, prefs.capo) : []), [cur, guitar, prefs.capo]);
   const [pick, setPick] = useState({ id: "", i: 0 });
   const keyForms = useMemo(() => (cur && !guitar ? pianoForms(cur, trail.at(-2)) : []), [cur, guitar, trail]);
-  const formKey = (c: Chord) => chordId(c) + prefs.instrument;
+  const formKey = (c: Chord) => chordId(c) + prefs.instrument + prefs.capo;
   const shapeIdx = cur && pick.id === formKey(cur) ? pick.i : 0;
   const curShape = shapeList[shapeIdx];
   const curKeys = keyForms[shapeIdx]?.midis;
@@ -85,13 +86,14 @@ export function Modula() {
   const reset = () => (setTrail([]), setKeyOv(null));
 
   const saveTrail = async () => {
-    const s = await progressionsApi.save({ name: trail.map((c) => chordText(c, prefs)).join(" · "), chords: trail.map(chordId), key: keyOv });
+    const s = await progressionsApi.save({ name: trail.map((c) => chordText(c, prefs)).join(" · "), chords: trail.map(chordId), key: keyOv, capo: prefs.capo });
     setSaved((l) => [s, ...l]);
     setToast({ msg: "Progressão salva." });
   };
   const load = (s: Saved) => {
     setTrail(s.chords.flatMap((id) => chordFromId(id) ?? []));
     setKeyOv(s.key);
+    setPrefs({ ...prefs, capo: s.capo ?? 0 });
     document.getElementById("saved")?.hidePopover?.();
   };
   const remove = async (s: Saved) => {
@@ -133,8 +135,9 @@ export function Modula() {
         <button key={ins} type="button" aria-pressed={prefs.instrument === ins} onClick={() => setPrefs({ ...prefs, instrument: ins })}>{ins === "piano" ? "Piano" : "Violão"}</button>
       ))}
     </div>
+    {guitar && <CapoControl chords={trail} prefs={prefs} onCapo={(n) => setPref("capo", n)} />}
     <ChordDiagram
-      key={`${cur ? chordId(cur) : "vazio"}-${shapeIdx}-${prefs.instrument}`}
+      key={`${cur ? chordId(cur) : "vazio"}-${shapeIdx}-${prefs.instrument}-${prefs.capo}`}
       chord={cur}
       prefs={prefs}
       shapes={shapeList}
@@ -152,7 +155,7 @@ export function Modula() {
       <header className="top">
         <Link href="/" className="brand" onClick={reset}>Modula</Link>
         <nav className="top-nav" aria-label="Principal">
-          <Link href="/conceitos">Conceitos</Link>
+          <Link href="/aprender">Aprender</Link>
           <button type="button" className="btn btn-quiet" popoverTarget="saved">Progressões{saved.length ? ` (${saved.length})` : ""}</button>
           <button type="button" className="btn btn-quiet" popoverTarget="settings">Ajustes</button>
         </nav>
@@ -174,7 +177,7 @@ export function Modula() {
                 <li key={s.id}>
                   <button type="button" className="saved-load" onClick={() => load(s)}>
                     <span>{s.chords.flatMap((id) => chordFromId(id) ?? []).map((c) => chordText(c, prefs)).join(" · ")}</span>
-                    <small>{s.key ? keyName(s.key, prefs) : "Tom automático"}</small>
+                    <small>{s.key ? keyName(s.key, prefs) : "Tom automático"}{s.capo ? ` · capo na casa ${s.capo}` : ""}</small>
                   </button>
                   <button type="button" className="btn btn-quiet" onClick={() => remove(s)} aria-label={`Excluir ${s.name}`}>Excluir</button>
                 </li>

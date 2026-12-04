@@ -3,10 +3,12 @@ export type Prefs = {
   solfege: boolean;
   sevenths: "auto" | "triads" | "sevenths";
   instrument: "piano" | "guitar";
+  /** casa do capotraste no violão; 0 = sem */
+  capo: number;
 };
 
 // Default: sempre sustenido (decisão do produto). Bemol é uma configuração.
-export const DEFAULT_PREFS: Prefs = { accidental: "sharp", solfege: false, sevenths: "auto", instrument: "piano" };
+export const DEFAULT_PREFS: Prefs = { accidental: "sharp", solfege: false, sevenths: "auto", instrument: "piano", capo: 0 };
 
 export const mod = (n: number, m = 12) => ((n % m) + m) % m;
 

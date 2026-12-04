@@ -1,5 +1,5 @@
 import type { Chord } from "./theory/chord.ts";
-import { shapeMidi, shapes } from "./theory/fretboard.ts";
+import { capoShapes, shapeMidi } from "./theory/fretboard.ts";
 import { voice, type Voicing } from "./theory/voicing.ts";
 
 // Síntese (Web Audio), sem arquivos de amostra: funciona offline e carrega instantâneo.
@@ -24,6 +24,14 @@ function instrument(): "piano" | "guitar" {
     return JSON.parse(localStorage.getItem("modula:prefs") ?? "{}").instrument === "guitar" ? "guitar" : "piano";
   } catch {
     return "piano";
+  }
+}
+
+function capo(): number {
+  try {
+    return JSON.parse(localStorage.getItem("modula:prefs") ?? "{}").capo || 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -246,9 +254,10 @@ export function playChord(chord: Chord, at = 0, dur = 1.5): number {
   const c = ensure();
   const t0 = c.currentTime + 0.02 + at;
   if (instrument() === "guitar") {
-    const sh = shapes(chord)[0];
+    const n = capo();
+    const sh = capoShapes(chord, n)[0];
     const v = voice(chord);
-    const midis = sh ? shapeMidi(sh) : [v.bass, ...v.notes];
+    const midis = sh ? shapeMidi(sh, n) : [v.bass, ...v.notes];
     midis.forEach((m, i) => guitar(c, m, t0 + i * 0.042, dur, i < 2 ? 0.14 : 0.12));
     return at + dur;
   }
@@ -277,11 +286,11 @@ export function resetVoicing() {
 }
 
 /** Toca notas exatas (MIDI), da primeira à última, como um acorde dedilhado. Serve aos diagramas. */
-export function playNotes(midis: number[], dur = 1.8, gap = 0.04): number {
+export function playNotes(midis: number[], dur = 1.8, gap = 0.04, on = instrument()): number {
   const c = ensure();
   last = undefined;
   const t0 = c.currentTime + 0.02;
-  const play = instrument() === "guitar" ? guitar : piano;
+  const play = on === "guitar" ? guitar : piano;
   midis.forEach((m, i) => play(c, m, t0 + i * gap, dur, 0.14));
   return dur;
 }

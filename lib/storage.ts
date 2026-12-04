@@ -34,7 +34,7 @@ export function useStored<T extends object>(name: string, initial: T) {
 export const usePrefs = () => useStored<Prefs>("modula:prefs", DEFAULT_PREFS);
 
 // ---- progressões salvas: API mockada em localStorage; trocar por fetch quando houver backend ----
-export type Saved = { id: string; name: string; chords: string[]; key: Key | null; at: number };
+export type Saved = { id: string; name: string; chords: string[]; key: Key | null; at: number; capo?: number };
 const KEY = "modula:saved";
 const read = (): Saved[] => {
   try {

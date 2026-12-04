@@ -23,9 +23,34 @@ export function voice(c: Chord, prev?: Voicing): Voicing {
 
 export type PianoForm = { name: string; midis: number[] };
 
+/** Empilha as classes de baixo para cima a partir da oitava de C3; null se passar de B4. */
+function stack(pcs: number[]) {
+  const out = [KEY_LO + mod(pcs[0])];
+  for (const p of pcs.slice(1)) out.push(out.at(-1)! + (mod(p - out.at(-1)!) || 12));
+  return out.at(-1)! <= KEY_HI ? out : null;
+}
+
+/** Aberturas de jazz: drop 2 e shell (sétimas e sextas) e rootless A/B (nonas com sétima). O que não cabe fica de fora. */
+function jazzForms(c: Chord): PianoForm[] {
+  const p = chordPcs(c); // raiz, terça, quinta, sétima ou sexta, nona
+  const out: [string, number[] | null][] = [];
+  if (p.length === 4 && c.q !== "add9") {
+    const [r, t, f, s] = p;
+    out.push(
+      ["Drop 2", stack([r, f, s, t])],
+      ["Drop 2, quinta no baixo", stack([f, r, t, s])],
+      ["Drop 2, sétima no baixo", stack([s, t, f, r])],
+      ["Drop 2, terça no baixo", stack([t, s, r, f])],
+      ["Terça no alto", stack([r, s, t])],
+    );
+  }
+  if (p.length === 5) out.push(["Sem fundamental A", stack([p[1], p[2], p[3], p[4]])], ["Sem fundamental B", stack([p[3], p[4], p[1], p[2]])]);
+  return out.flatMap(([name, midis]) => (midis ? [{ name, midis }] : []));
+}
+
 /**
  * Maneiras de tocar o acorde dentro de C3 a B4. A primeira é a que o app toca (conduzida a partir do acorde
- * anterior, quando há); depois vêm a posição fundamental, as inversões, a aberta e, nos acordes com sétima, só terça e sétima.
+ * anterior, quando há); depois vêm a posição fundamental, as inversões, a aberta, só terça e sétima e as aberturas de jazz.
  * `midis` vai do baixo (mais grave) para o agudo.
  */
 export function pianoForms(c: Chord, prevChord?: Chord): PianoForm[] {
@@ -45,6 +70,7 @@ export function pianoForms(c: Chord, prevChord?: Chord): PianoForm[] {
     const base = KEY_LO + mod(pcs[0]);
     out.push({ name: "Terça e sétima", midis: [base, base + mod(pcs[1] - pcs[0]), base + mod(pcs[3] - pcs[0])].sort((a, b) => a - b) });
   }
+  if (!slash) out.push(...jazzForms(c));
   const seen = new Set<string>();
-  return out.filter((f) => !seen.has(f.midis.join()) && seen.add(f.midis.join())).slice(0, 8);
+  return out.filter((f) => !seen.has(f.midis.join()) && seen.add(f.midis.join())).slice(0, 14);
 }
