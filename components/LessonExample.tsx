@@ -4,11 +4,16 @@ import { playNotes } from "@/lib/audio";
 import { usePrefs } from "@/lib/storage";
 import { chordText, parseChord, type Chord } from "@/lib/theory/chord";
 import { shapeMidi, shapes, type Shape, barreOf } from "@/lib/theory/fretboard";
+import { analyze } from "@/lib/theory/key";
+import { describeChord } from "@/lib/theory/label";
 import type { Example, Step } from "@/lib/theory/lessons";
-import { mod, noteName, type Prefs } from "@/lib/theory/names";
+import { mod, noteName, type Key, type Prefs } from "@/lib/theory/names";
 import { KEY_HI, pianoForms, voice, type Voicing } from "@/lib/theory/voicing";
+import { FnMark } from "./FnMark";
 import { Fretboard } from "./Fretboard";
 import { Keyboard } from "./Keyboard";
+
+const C_MAJOR: Key = { tonic: 0, mode: "major" };
 
 const fromCode = (code: string): Shape => {
   const frets = [...code].map((f) => (f === "x" ? null : +f));
@@ -49,8 +54,9 @@ function render(steps: Step[], guitar: boolean, led: boolean, prefs: Prefs) {
   });
 }
 
-/** Um exemplo audível: cada passo toca e aparece no instrumento, marcando o que mudou em relação ao anterior. */
-export function LessonExample({ example }: { example: Example }) {
+/** Um exemplo audível: cada passo toca e aparece no instrumento, marcando o que mudou em relação ao anterior.
+ *  Com `degrees`, cada acorde mostra também o grau e a função em C maior. */
+export function LessonExample({ example, degrees }: { example: Example; degrees?: boolean }) {
   const [stored] = usePrefs();
   const prefs: Prefs = { ...stored, instrument: example.on ?? stored.instrument, accidental: example.sharp ? "sharp" : "flat" };
   const guitar = prefs.instrument === "guitar";
@@ -69,6 +75,14 @@ export function LessonExample({ example }: { example: Example }) {
     timers.current = steps.map((_, i) => setTimeout(() => sound(i), i * 1100));
   };
 
+  const fns = degrees
+    ? example.steps.map((s) => {
+        const r = typeof s === "string" ? parseChord(s) : undefined;
+        if (!r?.ok) return undefined;
+        const ana = analyze(r.chord, C_MAJOR);
+        return { roman: ana.roman, ...describeChord(ana, C_MAJOR, prefs) };
+      })
+    : [];
   const cur = steps[at];
   const before = steps[at - 1];
   const had = new Set(before?.midis.map((m) => mod(m)));
@@ -80,7 +94,10 @@ export function LessonExample({ example }: { example: Example }) {
       <div className="ex-steps">
         <button type="button" className="btn btn-primary" onClick={playAll}>Ouvir em sequência</button>
         {steps.map((s, i) => (
-          <button key={i} type="button" className="chip" aria-pressed={i === at} onClick={() => (stop(), sound(i))}>{s.label}</button>
+          <button key={i} type="button" className="chip" aria-pressed={i === at} onClick={() => (stop(), sound(i))}>
+            {s.label}
+            {fns[i] && <span className="ex-rn"><FnMark fn={fns[i].fn} />{fns[i].roman}</span>}
+          </button>
         ))}
       </div>
       {guitar ? (
@@ -97,6 +114,7 @@ export function LessonExample({ example }: { example: Example }) {
           prefs={prefs}
         />
       )}
+      {fns[at] && <p className="hero-fn"><FnMark fn={fns[at].fn} />{fns[at].txt}</p>}
       <p className="ex-notes" aria-live="polite">
         {cur.label}, do grave ao agudo: {[...cur.midis].sort((a, b) => a - b).map((m) => noteName(m, prefs)).join(" ")}
         {before && (guitar ? ". Bolinha vazada: posição que mudou." : ". Bolinha vazada: nota que entrou; ×: nota que saiu.")}

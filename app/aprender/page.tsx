@@ -103,7 +103,7 @@ export default function Aprender() {
                   <div className="lesson-in">
                     <div className="lesson-text"><p>{c.text}</p></div>
                     <div className="lesson-ex">
-                      <LessonExample example={{ steps: c.example.chords, hear: c.example.note, sharp: c.example.sharp, led: true }} />
+                      <LessonExample degrees example={{ steps: c.example.chords, hear: c.example.note, sharp: c.example.sharp, led: true }} />
                     </div>
                     <div className="lesson-after"><Next id={id} /></div>
                   </div>

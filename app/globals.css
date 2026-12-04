@@ -240,6 +240,7 @@ input[type="text"], .field input { flex: 1; min-width: 0; min-height: 48px; padd
 .table-wrap th, .table-wrap td { text-align: left; padding: 6px var(--space-md) 6px 0; border-bottom: 1px solid var(--line); }
 .ex { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-md); background: var(--surface); border-radius: var(--radius); }
 .ex-steps { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.ex-rn { display: inline-flex; align-items: center; gap: 6px; margin-left: var(--space-sm); font: 600 0.8125rem/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--muted); }
 .ex .chip { background: var(--bg); }
 .ex .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
 .ex .fc-o, .ex .fc-x { background: var(--surface); }
