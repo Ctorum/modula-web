@@ -32,6 +32,8 @@ export const Q: Record<QId, QDef> = {
 export const QIDS = Object.keys(Q) as QId[];
 export const isMinorFam = (q: QId) => Q[q].fam === "min" || Q[q].fam === "dim";
 
+export const transpose = (c: Chord, n: number): Chord => ({ root: mod(c.root + n), q: c.q, bass: c.bass === undefined ? undefined : mod(c.bass + n) });
+
 export const chordPcs = (c: Chord) => Q[c.q].iv.map((i) => mod(c.root + i));
 export const chordEq = (a: Chord, b: Chord) => a.root === b.root && a.q === b.q && (a.bass ?? a.root) === (b.bass ?? b.root);
 export const chordId = (c: Chord) => `${c.root}:${c.q}${c.bass !== undefined && c.bass !== c.root ? `/${c.bass}` : ""}`;

@@ -10,13 +10,15 @@ type Frets = (number | null)[];
  * O braço do violão, o mesmo desenho para ler e para editar.
  * Sem `onCell` é só leitura (usado, menor, nos destinos). `from` marca o que fica e o que muda.
  */
-export function Fretboard({ frets, base, from, onCell, prefs, compact }: {
+export function Fretboard({ frets, base, from, onCell, prefs, compact, capo = 0 }: {
   frets: Frets;
   base: number;
   from?: Frets;
   onCell?: (string: number, fret: number) => void;
   prefs: Prefs;
   compact?: boolean;
+  /** com capo, `frets` e a numeração contam a partir dele */
+  capo?: number;
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const barre = barreOf(frets);
@@ -42,8 +44,8 @@ export function Fretboard({ frets, base, from, onCell, prefs, compact }: {
     );
   const summary = frets.map((f, i) => (f == null ? `${STRING_NAMES[i]} muda` : f === 0 ? `${STRING_NAMES[i]} solta` : `${STRING_NAMES[i]} casa ${f}`)).join(", ");
   return (
-    <div className={`fretin${compact ? " is-compact" : ""}`}>
-      <div className="fret-grid" ref={grid} role={onCell ? "group" : "img"} aria-label={onCell ? "Braço do violão, 6 cordas" : `Braço: ${summary}`} onKeyDown={onCell ? move : undefined}>
+    <div className={`fretin${compact ? " is-compact" : ""}${capo && base === 1 ? " has-capo" : ""}`}>
+      <div className="fret-grid" ref={grid} role={onCell ? "group" : "img"} aria-label={`${onCell ? "Braço do violão, 6 cordas" : `Braço: ${summary}`}${capo ? `. Capo na casa ${capo}, casas contadas a partir dele` : ""}`} onKeyDown={onCell ? move : undefined}>
         {frets.map((f, i) =>
           cell(i, 0, `Corda ${6 - i} (${STRING_NAMES[i]}), solta`, f === 0, "fc fc-head", (
             <>
@@ -58,7 +60,7 @@ export function Fretboard({ frets, base, from, onCell, prefs, compact }: {
             const on = f === fret;
             const hidden = on && barre && fret === barre.fret && i >= barre.from && i <= barre.to;
             const isNew = from && from[i] !== f;
-            return cell(i, r + 1, `Corda ${6 - i} (${STRING_NAMES[i]}), casa ${fret}, nota ${noteName(TUNING[i] + fret, prefs)}`, on, "fc", on && !hidden ? <span className={`fc-dot${isNew ? " is-new" : ""}`}>{noteName(TUNING[i] + fret, prefs)}</span> : null);
+            return cell(i, r + 1, `Corda ${6 - i} (${STRING_NAMES[i]}), casa ${fret}, nota ${noteName(TUNING[i] + capo + fret, prefs)}`, on, "fc", on && !hidden ? <span className={`fc-dot${isNew ? " is-new" : ""}`}>{noteName(TUNING[i] + capo + fret, prefs)}</span> : null);
           }),
         )}
         {barre && barre.fret >= base && barre.fret < base + ROWS && (

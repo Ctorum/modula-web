@@ -6,7 +6,7 @@ import { CONCEPTS } from "@/lib/theory/concepts";
 import { FN_LABEL } from "@/lib/theory/key";
 import { GROUPS, type Move } from "@/lib/theory/moves";
 import type { Prefs } from "@/lib/theory/names";
-import { shapes, type Shape } from "@/lib/theory/fretboard";
+import { capoShapes, type Shape } from "@/lib/theory/fretboard";
 import { pianoForms } from "@/lib/theory/voicing";
 import { ChordDiagram } from "./ChordDiagram";
 import { ChordName } from "./ChordName";
@@ -20,7 +20,7 @@ function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m:
   const [seen, setSeen] = useState(false);
   const [si, setSi] = useState(0);
   const guitar = prefs.instrument === "guitar";
-  const list = useMemo(() => (seen && guitar ? shapes(m.chord) : []), [seen, guitar, m.chord]);
+  const list = useMemo(() => (seen && guitar ? capoShapes(m.chord, prefs.capo) : []), [seen, guitar, m.chord, prefs.capo]);
   const forms = useMemo(() => (seen && !guitar ? pianoForms(m.chord, cur) : []), [seen, guitar, m.chord, cur]);
   const total = guitar ? list.length : forms.length;
   const pid = useId();
@@ -58,7 +58,7 @@ function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m:
       <div className="more" id={pid} inert={!open}>
         <div className="more-in">
           <p className="more-p">{m.more}</p>
-          {seen && <ChordDiagram chord={m.chord} from={{ chord: cur, shape: curShape, midis: curKeys }} prefs={prefs} shapes={list} voicings={forms} idx={Math.min(si, Math.max(total - 1, 0))} onIdx={setSi} compact />}
+          {seen && <ChordDiagram key={prefs.capo} chord={m.chord} from={{ chord: cur, shape: curShape, midis: curKeys }} prefs={prefs} shapes={list} voicings={forms} idx={Math.min(si, Math.max(total - 1, 0))} onIdx={setSi} compact />}
           <ul className="facts">
             <li>{m.common}</li>
             <li>{m.bass}</li>

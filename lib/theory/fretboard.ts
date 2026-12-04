@@ -1,4 +1,5 @@
-import { chordPcs, type Chord } from "./chord.ts";
+import { chordId, chordPcs, transpose, type Chord } from "./chord.ts";
+import DB from "./guitar-shapes.json" with { type: "json" };
 import { mod } from "./names.ts";
 
 /** Afinação padrão, da corda mais grave à mais aguda: E2 A2 D3 G3 B3 E4 (MIDI). */
@@ -13,7 +14,7 @@ export type Shape = {
   barre: { fret: number; from: number; to: number } | null;
 };
 
-export const shapeMidi = (s: Shape) => s.frets.flatMap((f, i) => (f == null ? [] : [TUNING[i] + f]));
+export const shapeMidi = (s: Shape, capo = 0) => s.frets.flatMap((f, i) => (f == null ? [] : [TUNING[i] + capo + f]));
 
 const fretted = (s: Shape) => s.frets.filter((f): f is number => !!f);
 const avg = (s: Shape) => {
@@ -49,7 +50,7 @@ function search(need: Set<number>, bass: number, minPlayed: number) {
     const check = () => {
       const idx = cur.flatMap((f, i) => (f == null ? [] : [i]));
       if (idx.length < minPlayed || idx.at(-1)! - idx[0] + 1 !== idx.length) return;
-      if (mod(TUNING[idx[0]] + cur[idx[0]]!) !== bass) return;
+      if (mod(Math.min(...idx.map((i) => TUNING[i] + cur[i]!))) !== bass) return;
       const pcs = new Set(idx.map((i) => mod(TUNING[i] + cur[i]!)));
       for (const p of need) if (!pcs.has(p)) return;
       const fr = idx.filter((i) => cur[i]! > 0);
@@ -76,6 +77,14 @@ function search(need: Set<number>, bass: number, minPlayed: number) {
   return [...found.values()];
 }
 
+/** Formas curadas (chords-db, MIT), validadas na geração; a busca só completa a lista. */
+const curated = (c: Chord) =>
+  ((DB as Record<string, (number | null)[][]>)[chordId(c)] ?? []).map((frets, score) => {
+    const f = frets.filter((x): x is number => !!x);
+    const s: Shape = { frets, base: Math.max(0, ...f) <= 4 ? 1 : Math.min(...f), barre: barreOf(frets) };
+    return { s, score };
+  });
+
 /** Digitações no braço, as mais fáceis primeiro. `near` favorece formas próximas dessa (para ver o que muda). */
 export function shapes(c: Chord, near?: Shape, max = 6): Shape[] {
   const bass = mod(c.bass ?? c.root);
@@ -87,7 +96,9 @@ export function shapes(c: Chord, near?: Shape, max = 6): Shape[] {
     found = search(lean, bass, 3);
   }
   const n = near ? avg(near) : 0;
-  return found
+  const db = curated(c);
+  const have = new Set(db.map((x) => x.s.frets.join()));
+  return [...db, ...found.filter((x) => !have.has(x.s.frets.join())).map((x) => ({ s: x.s, score: x.score + 100 }))]
     .map(({ s, score }) => ({ s, score: score + (near ? Math.abs(avg(s) - n) * 0.4 : 0) }))
     .sort((a, b) => a.score - b.score)
     .slice(0, max)
@@ -95,4 +106,38 @@ export function shapes(c: Chord, near?: Shape, max = 6): Shape[] {
 }
 
 /** Notas (pitch classes, da corda grave à aguda) de uma seleção feita no braço. */
-export const frettedPcs = (frets: (number | null)[]) => frets.flatMap((f, i) => (f == null ? [] : [mod(TUNING[i] + f)]));
+export const frettedPcs = (frets: (number | null)[], capo = 0) => frets.flatMap((f, i) => (f == null ? [] : [mod(TUNING[i] + capo + f)]));
+
+// ---------- capotraste ----------
+// Com capo na casa n, as casas contam a partir dele: a forma de um acorde é a do acorde n semitons abaixo.
+
+export const MAX_CAPO = 7;
+export const capoShapes = (c: Chord, capo: number, near?: Shape) => shapes(transpose(c, -capo), near);
+
+/**
+ * Dificuldade da forma que o app mostra e toca: pestana pesa mais, depois dedos e posição; corda solta ajuda.
+ * Só conta como pestana a de forma sem cordas soltas: em A ou Em abertos, as notas lado a lado saem com dedos comuns.
+ */
+function effort(s: Shape | undefined) {
+  if (!s) return { barres: 1, cost: 20 };
+  const f = fretted(s);
+  const opens = s.frets.filter((x) => x === 0).length;
+  const barre = !opens && s.barre;
+  const fingers = barre ? f.filter((x) => x > barre.fret).length + 1 : f.length;
+  return { barres: barre ? 1 : 0, cost: (barre ? 4 : 0) + fingers + (Math.max(0, ...f) > 4 ? 2 : 0) - opens * 0.5 };
+}
+
+/** Casa que deixa o caminho mais fácil que a atual, ou null. Só vale a troca se evitar ao menos uma pestana. */
+export function bestCapo(chords: Chord[], current: number): { capo: number; forms: Chord[] } | null {
+  const unique = [...new Map(chords.map((c) => [chordId(c), c])).values()];
+  if (!unique.length) return null;
+  const rate = (capo: number) =>
+    unique.reduce((t, c) => {
+      const e = effort(capoShapes(c, capo)[0]);
+      return { capo, barres: t.barres + e.barres, cost: t.cost + e.cost };
+    }, { capo, barres: 0, cost: 0 });
+  const now = rate(current);
+  if (!now.barres) return null;
+  const best = Array.from({ length: MAX_CAPO + 1 }, (_, n) => rate(n)).sort((a, b) => a.barres - b.barres || a.cost - b.cost || a.capo - b.capo)[0];
+  return best.barres < now.barres && best.cost < now.cost ? { capo: best.capo, forms: unique.map((c) => transpose(c, -best.capo)) } : null;
+}

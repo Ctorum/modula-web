@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState } from "react";
 import { playNotes } from "@/lib/audio";
-import { chordPcs, chordText, detect, type Chord } from "@/lib/theory/chord";
+import { usePrefs } from "@/lib/storage";
+import { chordPcs, chordText, detect, transpose, type Chord } from "@/lib/theory/chord";
 import { emptyFrets, frettedPcs, shapeMidi, TUNING, type Shape } from "@/lib/theory/fretboard";
 import { mod, noteName, type Prefs } from "@/lib/theory/names";
 import { voice, type PianoForm } from "@/lib/theory/voicing";
@@ -28,6 +29,8 @@ export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx,
   chord?: Chord; from?: From; prefs: Prefs; shapes: Shape[]; voicings: PianoForm[]; idx: number; onIdx: (i: number) => void; onPick?: (c: Chord) => void; compact?: boolean;
 }) {
   const guitar = prefs.instrument === "guitar";
+  const capo = guitar ? prefs.capo : 0;
+  const [stored, setStored] = usePrefs();
   const shape = chord ? shapes[idx] : undefined;
   const [fretDraft, setFretDraft] = useState<(number | null)[] | null>(null);
   const [keyDraft, setKeyDraft] = useState<number[] | null>(null);
@@ -38,21 +41,21 @@ export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx,
   const form = chord ? voicings[idx] : undefined;
   const midis = keyDraft ?? form?.midis ?? [];
   const edited = guitar ? !!fretDraft : !!keyDraft;
-  const picked = guitar ? frettedPcs(frets) : [...midis].sort((a, b) => a - b).map((m) => mod(m));
+  const picked = guitar ? frettedPcs(frets, capo) : [...midis].sort((a, b) => a - b).map((m) => mod(m));
   const found = useMemo(() => (edited ? detect(picked) : []), [edited, picked]);
 
   const clickCell = (i: number, f: number) => {
     const next = [...frets];
     next[i] = frets[i] === f ? null : f;
     setFretDraft(next);
-    if (next[i] !== null) playNotes([TUNING[i] + f], 1.4);
+    if (next[i] !== null) playNotes([TUNING[i] + capo + f], 1.4);
   };
   const clickKey = (m: number) => {
     const next = midis.includes(m) ? midis.filter((x) => x !== m) : [...midis, m];
     setKeyDraft(next);
     if (!midis.includes(m)) playNotes([m], 1.4);
   };
-  const play = () => playNotes(guitar ? shapeMidi({ frets, base: view, barre: null }) : [...midis].sort((a, b) => a - b), 2, guitar ? 0.05 : 0.02);
+  const play = () => playNotes(guitar ? shapeMidi({ frets, base: view, barre: null }, capo) : [...midis].sort((a, b) => a - b), 2, guitar ? 0.05 : 0.02);
   const reset = () => (setFretDraft(null), setKeyDraft(null));
   const hiddenFrets = guitar && onPick && frets.some((f) => f && (f < view || f >= view + ROWS));
   const empty = guitar ? frets.every((f) => f == null) : midis.length === 0;
@@ -85,12 +88,20 @@ export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx,
 
       {guitar ? (
         chord && !shape && !fretDraft ? (
-          <p className="hint">Sem forma prática em afinação padrão. Use o piano ou digite a cifra.</p>
+          capo ? (
+            <p className="hint">Sem forma prática com o capo aqui. <button type="button" className="link-btn" onClick={() => setStored({ ...stored, capo: 0 })}>Tirar o capo</button></p>
+          ) : (
+            <p className="hint">Sem forma prática em afinação padrão. Use o piano ou digite a cifra.</p>
+          )
         ) : (
-          <Fretboard frets={frets} base={onPick ? view : (shape?.base ?? 1)} from={from?.shape && !fretDraft ? from.shape.frets : undefined} onCell={onPick ? clickCell : undefined} prefs={prefs} compact={compact} />
+          <Fretboard frets={frets} base={onPick ? view : (shape?.base ?? 1)} from={from?.shape && !fretDraft ? from.shape.frets : undefined} onCell={onPick ? clickCell : undefined} prefs={prefs} compact={compact} capo={capo} />
         )
       ) : (
         <Keyboard midis={midis} entering={fromMidis.length ? entering : []} leaving={leaving} onKey={onPick ? clickKey : undefined} prefs={prefs} compact={compact} />
+      )}
+
+      {capo > 0 && chord && shape && !fretDraft && (
+        <p className="d-capo">Capo na casa {capo}, forma de <ChordName chord={transpose(chord, -capo)} prefs={prefs} /></p>
       )}
 
       <div className="d-tools">
