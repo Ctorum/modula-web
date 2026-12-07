@@ -6,13 +6,14 @@ import { AccountNav } from "./AccountNav";
 const LINKS = [
   ["/aprender", "Aprender"],
   ["/progressoes", "Progressões"],
+  ["/favoritos", "Favoritos"],
   ["/ajustes", "Ajustes"],
 ] as const;
 
-export function TopNav({ className = "", onBrand }: { className?: string; onBrand?: () => void }) {
+export function TopNav({ onBrand }: { onBrand?: () => void }) {
   const path = usePathname();
   return (
-    <header className={`top ${className}`}>
+    <header className="top">
       <Link href="/" className="brand" onClick={onBrand}>Modula</Link>
       <nav className="top-nav" aria-label="Principal">
         {LINKS.map(([href, label]) => (

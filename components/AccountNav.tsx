@@ -32,9 +32,9 @@ export function AccountNav() {
     <>
       <span className="sr" role="status">{expired && !session ? "Sua sessão expirou. Entre de novo." : ""}</span>
       {session ? (
-        <Link ref={takeFocus} href="/conta" aria-current={path === "/conta" ? "page" : undefined}>Conta</Link>
+        <Link ref={takeFocus} className="top-account" href="/conta" aria-current={path === "/conta" ? "page" : undefined}>Conta</Link>
       ) : (
-        <Link href="/entrar">{expired ? "Sessão expirada" : "Entrar"}</Link>
+        <Link className="top-account" href="/entrar" aria-current={path === "/entrar" ? "page" : undefined}>{expired ? "Sessão expirada" : "Entrar"}</Link>
       )}
     </>
   );

@@ -7,8 +7,6 @@
 .rv kbd:first-child { margin-left: 0; }
 .rv ::selection { background: var(--accent); color: var(--on-accent); }
 .rv-gate p { overflow-wrap: anywhere; }
-.rv-top, .rv-top .top-nav { flex-wrap: wrap; }
-.rv-top .top-nav { justify-content: flex-end; }
 .rv-head h1 { overflow-wrap: anywhere; }
 .rv-head .seg { flex-wrap: wrap; max-width: 100%; }
 .rv-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-md); margin-bottom: var(--space-md); }

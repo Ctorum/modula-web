@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk, Newsreader } from "next/font/google";
 import { applyTheme } from "@/components/ajustes/theme";
 import { ThemeSync } from "@/components/ajustes/ThemeSync";
@@ -13,6 +13,8 @@ export const metadata: Metadata = {
   description: "Toque ou digite um acorde e veja os caminhos: resolução, empréstimo modal, dominantes secundários e modulação, com som e explicação.",
   appleWebApp: { capable: true, title: "Modula", statusBarStyle: "black-translucent" },
 };
+
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

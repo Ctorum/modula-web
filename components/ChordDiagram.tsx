@@ -25,8 +25,8 @@ export type From = { chord: Chord; shape?: Shape; midis?: number[] };
  * Sem `onPick` (destinos) é só leitura e `from` mostra o que fica, o que entra e o que sai.
  * Troque a `key` do componente para descartar a edição quando o acorde ou a forma mudar.
  */
-export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx, onPick, compact }: {
-  chord?: Chord; from?: From; prefs: Prefs; shapes: Shape[]; voicings: PianoForm[]; idx: number; onIdx: (i: number) => void; onPick?: (c: Chord, positions: (number | null)[]) => void; compact?: boolean;
+export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx, onPick, compact, extra }: {
+  chord?: Chord; from?: From; prefs: Prefs; shapes: Shape[]; voicings: PianoForm[]; idx: number; onIdx: (i: number) => void; onPick?: (c: Chord, positions: (number | null)[]) => void; compact?: boolean; extra?: React.ReactNode;
 }) {
   const guitar = prefs.instrument === "guitar";
   const capo = guitar ? prefs.capo : 0;
@@ -124,6 +124,8 @@ export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx,
           </span>
         )}
       </div>
+
+      {!edited && extra}
 
       {from && !edited && !guitar && (
         <ul className="d-diff">

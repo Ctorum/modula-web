@@ -11,6 +11,7 @@ import { useCatalog } from "@/lib/useCatalog";
 import { useProgressions } from "@/lib/useProgressions";
 import { Editor } from "./Editor";
 import { Entry } from "./Entry";
+import { FavoriteToggle } from "../favoritos/FavoriteToggle";
 import "../account.css";
 import "./progressoes.css";
 
@@ -30,9 +31,9 @@ const subscribeOnline = (cb: () => void) => {
   return () => (removeEventListener("online", cb), removeEventListener("offline", cb));
 };
 
-const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+export const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
 
-function useToast() {
+export function useToast() {
   const [toast, setToast] = useState<{ msg: string } | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -42,6 +43,8 @@ function useToast() {
   useLayoutEffect(() => () => setToast(null), []);
   return [toast?.msg ?? "", (msg: string) => setToast({ msg })] as const;
 }
+
+export const authorName = (author?: string) => (!author?.trim() || author.includes("@") ? "Sem nome" : author);
 
 function useOpen() {
   const router = useRouter();
@@ -115,7 +118,7 @@ function Mine() {
     <section aria-labelledby="progs-mine" className="progs-view">
       <h2 id="progs-mine" className="sr">Minhas progressões</h2>
       {userId === "" && (
-        <p className="progs-lead">Estas ficam só neste aparelho. <Link href="/entrar">Entre na sua conta</Link> para levar a outros aparelhos e publicar.</p>
+        <p className="progs-lead">Estas ficam só neste aparelho. <Link href="/entrar">Entre na sua conta</Link> para levar a outros aparelhos, publicar e favoritar.</p>
       )}
       {error && userId ? (
         <div className="saved-note">
@@ -139,6 +142,7 @@ function Mine() {
                   visibility={!userId ? "Só neste aparelho" : s.public ? "Pública" : "Privada"}
                   note={!s.pending ? undefined : !s.rejected ? "Só neste aparelho, ainda não enviada" : s.chords.length > 128 ? "Não foi para a conta: passa de 128 acordes" : "Não foi para a conta: o servidor recusou"}
                 >
+                  {userId && <FavoriteToggle target={{ kind: "progression", progression_id: s.id }} what={s.name} blocked={s.pending ? "Dá para favoritar depois que for enviada à conta." : undefined} />}
                   <button type="button" className="btn btn-quiet" onClick={() => open(s)}>Abrir no explorador</button>
                   <button type="button" className="btn btn-quiet" data-edit onClick={() => setEditing(s.id)} aria-label={`Editar ${s.name}`}>Editar</button>
                   <button type="button" className="btn btn-quiet prog-delete" onClick={() => remove(s)} aria-label={`Excluir ${s.name}`}>Excluir</button>
@@ -265,7 +269,8 @@ function Others() {
         <ul className="progs-list">
           {shown.items.map((s) => (
             <li key={s.id}>
-              <Entry item={s} prefs={prefs} author={!s.author?.trim() || s.author.includes("@") ? "Sem nome" : s.author} visibility="Pública">
+              <Entry item={s} prefs={prefs} author={authorName(s.author)} visibility="Pública">
+                <FavoriteToggle target={{ kind: "progression", progression_id: s.id }} what={s.name} />
                 <button type="button" className="btn btn-quiet" onClick={() => open(s)}>Abrir no explorador</button>
                 <button type="button" className="btn btn-quiet" aria-disabled={copied.includes(s.id)} onClick={() => copy(s)}>{copied.includes(s.id) ? "Salva em Minhas" : "Salvar cópia"}</button>
               </Entry>

@@ -5,7 +5,7 @@ import { playChord, playSequence, playTransition } from "@/lib/audio";
 import { getSession } from "@/lib/session";
 import { useCatalog } from "@/lib/useCatalog";
 import { capoShapes, shapeFrom } from "@/lib/theory/fretboard";
-import { chosenForm, formAt, formsToSave, playedForm, samePositions, withForm, type Positions, type Step } from "@/lib/theory/forms";
+import { chosenForm, fits, formAt, formsToSave, playedForm, samePositions, withForm, type Positions, type Step } from "@/lib/theory/forms";
 import { pianoForms } from "@/lib/theory/voicing";
 import { chordFromId, chordId, chordPcs, chordText, type Chord } from "@/lib/theory/chord";
 import { ALL_KEYS, analyze, inferKeys } from "@/lib/theory/key";
@@ -20,6 +20,7 @@ import { ChordInput } from "./ChordInput";
 import { ChordName } from "./ChordName";
 import { Destinations } from "./Destinations";
 import { FnMark } from "./FnMark";
+import { FavoriteToggle } from "./favoritos/FavoriteToggle";
 import { TopNav } from "./TopNav";
 
 const SAVE_MESSAGES: Record<Outcome, string> = {
@@ -78,7 +79,7 @@ export function Modula() {
       if (stale) return;
       const opened = takeOpened();
       const stored = readPrefs();
-      const start = startInstrumentApplied || stored.startInstrument === "last" ? stored.instrument : stored.startInstrument;
+      const start = opened?.instrument ?? (startInstrumentApplied || stored.startInstrument === "last" ? stored.instrument : stored.startInstrument);
       startInstrumentApplied = true;
       setPrefs({ ...stored, instrument: start, capo: opened ? (opened.capo ?? 0) : stored.capo });
       if (!opened) return;
@@ -167,6 +168,9 @@ export function Modula() {
 
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs({ ...prefs, [k]: v });
 
+  const shownForm = guitar ? curShape?.frets : curKeys;
+  const favCapo = guitar ? prefs.capo : 0;
+
   const board = (
   <div className="board">
     <div className="seg" role="group" aria-label="Instrumento">
@@ -184,6 +188,14 @@ export function Modula() {
       idx={shapeIdx}
       onIdx={(i) => cur && pickForm(i)}
       onPick={push}
+      extra={cur && shownForm && fits(cur, prefs.instrument, shownForm, favCapo) && (
+        <FavoriteToggle
+          target={{ kind: "chord", chord_id: chordId(cur), instrument: prefs.instrument, positions: shownForm, capo: favCapo }}
+          what={chordText(cur, prefs)}
+          idle="Favoritar forma"
+          done="Forma favoritada"
+        />
+      )}
     />
   </div>
   );
