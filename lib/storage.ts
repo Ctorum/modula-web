@@ -44,7 +44,7 @@ export function readPrefs(): Prefs {
   }
 }
 
-export type Saved = { id: string; name: string; chords: string[]; forms?: (Forms | null)[]; key: Key | null; at: number; capo?: number; owner?: string; rejected?: boolean; pending?: boolean; public?: boolean };
+export type Saved = { id: string; name: string; chords: string[]; forms?: (Forms | null)[]; key: Key | null; at: number; capo?: number; owner?: string; rejected?: boolean; pending?: boolean; public?: boolean; instrument?: "piano" | "guitar" };
 type Draft = Pick<Saved, "name" | "chords" | "forms" | "key" | "capo" | "public">;
 export type PublicProgression = Saved & { author: string };
 type Remote = Draft & { id: string; created_at: string };

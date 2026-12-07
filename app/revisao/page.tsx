@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Revisão de formas | Modula" };
 export default function Review() {
   return (
     <>
-      <TopNav className="rv-top" />
+      <TopNav />
       <ReviewQueue />
     </>
   );

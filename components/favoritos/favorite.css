@@ -1,0 +1,16 @@
+.fav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); min-width: 0; max-width: 100%; }
+.fav-btn { border: 1px solid var(--line); }
+.fav-btn:hover { background: var(--surface); }
+.fav-btn[aria-pressed="true"] { background: var(--surface-2); border-color: var(--accent); }
+.fav-btn[aria-pressed="true"] svg { color: var(--accent); }
+.fav-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.fav-folder { display: inline-flex; align-items: center; gap: var(--space-sm); min-width: 0; max-width: 100%; color: var(--muted); font-size: 0.875rem; }
+.fav-folder select { flex: 0 1 13rem; width: 13rem; text-overflow: ellipsis; }
+.fav-note { color: var(--muted); font-size: 0.875rem; }
+.fav-note:empty { position: absolute; }
+.fav-note a { text-underline-offset: 0.2em; color: var(--text); }
+.prog-actions .fav { display: contents; }
+.prog-actions .fav-note:not(:empty) { order: 1; flex-basis: 100%; }
+@media (max-width: 22.5em) {
+  .fav-folder select { width: 9rem; }
+}
