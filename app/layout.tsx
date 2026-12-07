@@ -1,5 +1,7 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Hanken_Grotesk, Newsreader } from "next/font/google";
+import { applyTheme } from "@/components/ajustes/theme";
+import { ThemeSync } from "@/components/ajustes/ThemeSync";
 import { SwRegister } from "@/components/SwRegister";
 import "./globals.css";
 
@@ -12,19 +14,16 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Modula", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#1c1813" },
-    { media: "(prefers-color-scheme: light)", color: "#f4efe6" },
-  ],
-};
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={`${ui.variable} ${chord.variable}`}>
+    <html lang="pt-BR" className={`${ui.variable} ${chord.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `(${applyTheme})()` }} />
+      </head>
       <body suppressHydrationWarning>
         {children}
         <SwRegister />
+        <ThemeSync />
       </body>
     </html>
   );
