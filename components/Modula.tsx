@@ -1,10 +1,8 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { errorMessage } from "@/lib/api";
 import { playChord, playSequence, playTransition } from "@/lib/audio";
-import { useSession } from "@/lib/session";
+import { getSession } from "@/lib/session";
 import { useCatalog } from "@/lib/useCatalog";
 import { capoShapes, shapeFrom } from "@/lib/theory/fretboard";
 import { chosenForm, formAt, formsToSave, playedForm, samePositions, withForm, type Positions, type Step } from "@/lib/theory/forms";
@@ -14,14 +12,15 @@ import { ALL_KEYS, analyze, inferKeys } from "@/lib/theory/key";
 import { describeChord } from "@/lib/theory/label";
 import { GROUPS, movesFrom, type Move } from "@/lib/theory/moves";
 import { keyName, noteName, type Key, type Prefs } from "@/lib/theory/names";
-import { progressionsApi, usePrefs, type Outcome, type Saved } from "@/lib/storage";
-import { AccountNav } from "./AccountNav";
+import { progressionsApi, readPrefs, takeOpened, usePrefs, type Outcome, type Saved } from "@/lib/storage";
+import { useProgressions } from "@/lib/useProgressions";
 import { CapoControl } from "./CapoControl";
 import { ChordDiagram } from "./ChordDiagram";
 import { ChordInput } from "./ChordInput";
 import { ChordName } from "./ChordName";
 import { Destinations } from "./Destinations";
 import { FnMark } from "./FnMark";
+import { TopNav } from "./TopNav";
 
 const SAVE_MESSAGES: Record<Outcome, string> = {
   saved: "Progressão salva.",
@@ -30,27 +29,23 @@ const SAVE_MESSAGES: Record<Outcome, string> = {
   expired: "Sua sessão expirou. A progressão fica neste aparelho até você entrar de novo.",
 };
 const EXAMPLES = ["C", "Am7", "G7", "Dm7"];
+let startInstrumentApplied = false;
 const kid = (k: Key) => `${k.tonic}-${k.mode}`;
 const fromKid = (s: string): Key => ({ tonic: +s.split("-")[0], mode: s.split("-")[1] as Key["mode"] });
 const parseEx = (s: string): Chord => ({ root: { C: 0, A: 9, G: 7, D: 2 }[s[0]]!, q: s === "C" ? "maj" : s === "Am7" || s === "Dm7" ? "min7" : "dom7" });
 
 export function Modula() {
   const [prefs, setPrefs] = usePrefs();
-  const session = useSession();
-  const userId = session === undefined ? undefined : (session?.user.id ?? "");
   useCatalog();
   const [steps, setSteps] = useState<Step[]>([]);
   const trail = useMemo(() => steps.map((s) => s.chord), [steps]);
   const [keyOv, setKeyOv] = useState<Key | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string } | null>(null);
-  const [saved, setSaved] = useState<Saved[]>([]);
-  const [fetching, setFetching] = useState(true);
-  const [listError, setListError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [deleted, setDeleted] = useState<Saved | null>(null);
+  const [editing, setEditing] = useState<Saved | null>(null);
   const [online, setOnline] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
+  useProgressions();
 
   const cur = trail.at(-1);
   const cands = useMemo(() => inferKeys(trail), [trail]);
@@ -76,38 +71,35 @@ export function Modula() {
     setSteps((l) => [...l.slice(0, -1), withForm(l[l.length - 1], prefs.instrument, positions, prefs.capo)]);
   };
 
-  const retry = () => setAttempt((n) => n + 1);
-
   useEffect(() => {
-    if (userId === undefined) return;
     let stale = false;
-    const show = () => !stale && setSaved(progressionsApi.local());
     void (async () => {
       await null;
       if (stale) return;
-      show();
-      setFetching(true);
-      const error = await progressionsApi.list().then(() => "", errorMessage);
-      if (stale) return;
-      show();
-      setListError(error);
-      setFetching(false);
-      await progressionsApi.sync().catch(() => {});
-      show();
+      const opened = takeOpened();
+      const stored = readPrefs();
+      const start = startInstrumentApplied || stored.startInstrument === "last" ? stored.instrument : stored.startInstrument;
+      startInstrumentApplied = true;
+      setPrefs({ ...stored, instrument: start, capo: opened ? (opened.capo ?? 0) : stored.capo });
+      if (!opened) return;
+      setSteps(opened.chords.flatMap((id, i) => {
+        const chord = chordFromId(id);
+        return chord ? [{ chord, forms: opened.forms?.[i] ?? {}, capo: opened.capo ?? 0 }] : [];
+      }));
+      setKeyOv(opened.key);
+      setEditing((opened.owner ?? "") === (getSession()?.user.id ?? "") ? opened : null);
     })();
     return () => {
       stale = true;
     };
-  }, [userId, attempt]);
+  }, [setPrefs]);
 
   useEffect(() => {
     const on = () => setOnline(navigator.onLine);
     on();
-    addEventListener("online", retry);
     addEventListener("online", on);
     addEventListener("offline", on);
     return () => {
-      removeEventListener("online", retry);
       removeEventListener("online", on);
       removeEventListener("offline", on);
     };
@@ -139,45 +131,23 @@ export function Modula() {
   const listen = (m: Move, shapeIdx = 0) =>
     cur && flash(m.id, playTransition(cur, m.chord, soundAt(steps, steps.length - 1), formAt(m.chord, cur, prefs.instrument, prefs.capo, shapeIdx)));
   const back = () => setSteps((l) => l.slice(0, -1));
-  const reset = () => (setSteps([]), setKeyOv(null));
+  const reset = () => (setSteps([]), setKeyOv(null), setEditing(null));
 
   const fail = (e: unknown) => setToast({ msg: errorMessage(e) });
-  const saveTrail = async () => {
+  const autoName = (ids: string[]) => ids.flatMap((id) => chordFromId(id) ?? []).map((c) => chordText(c, prefs)).join(" · ");
+  const saveTrail = async (asNew: boolean) => {
+    const chords = trail.map(chordId);
+    const draft = { chords, forms: formsToSave(steps, prefs.instrument, prefs.capo), key: keyOv, capo: prefs.capo };
     try {
-      const outcome = await progressionsApi.save({ name: trail.map((c) => chordText(c, prefs)).join(" · "), chords: trail.map(chordId), forms: formsToSave(steps, prefs.instrument, prefs.capo), key: keyOv, capo: prefs.capo });
-      setSaved(progressionsApi.local());
-      setToast({ msg: SAVE_MESSAGES[outcome] });
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const load = (s: Saved) => {
-    setSteps(s.chords.flatMap((id, i) => {
-      const chord = chordFromId(id);
-      return chord ? [{ chord, forms: s.forms?.[i] ?? {}, capo: s.capo ?? 0 }] : [];
-    }));
-    setKeyOv(s.key);
-    setPrefs({ ...prefs, capo: s.capo ?? 0 });
-    document.getElementById("saved")?.hidePopover?.();
-  };
-  const restore = async (s: Saved) => {
-    try {
-      const outcome = await progressionsApi.restore(s);
-      flushSync(() => {
-        setSaved(progressionsApi.local());
-        setDeleted(null);
-      });
-      document.querySelector<HTMLElement>(`#saved [data-id="${s.id}"]`)?.focus();
-      if (outcome !== "saved") setToast({ msg: SAVE_MESSAGES[outcome] });
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const remove = async (s: Saved) => {
-    try {
-      await progressionsApi.remove(s.id);
-      setSaved(progressionsApi.local());
-      setDeleted(s);
+      if (editing && !asNew) {
+        const name = editing.name === autoName(editing.chords) ? autoName(chords) : editing.name;
+        const next = { ...editing, ...draft, name };
+        const outcome = await progressionsApi.update(next);
+        setEditing(next);
+        setToast({ msg: outcome === "saved" ? "Progressão atualizada." : SAVE_MESSAGES[outcome] });
+      } else {
+        setToast({ msg: SAVE_MESSAGES[await progressionsApi.save({ ...draft, name: autoName(chords) })] });
+      }
     } catch (e) {
       fail(e);
     }
@@ -221,62 +191,7 @@ export function Modula() {
   return (
     <>
       <a className="skip" href="#proximos">Pular para os próximos acordes</a>
-      <header className="top">
-        <Link href="/" className="brand" onClick={reset}>Modula</Link>
-        <nav className="top-nav" aria-label="Principal">
-          <Link href="/aprender">Aprender</Link>
-          <button type="button" className="btn btn-quiet" popoverTarget="saved">Progressões{saved.length ? ` (${saved.length})` : ""}</button>
-          <button type="button" className="btn btn-quiet" popoverTarget="settings">Ajustes</button>
-          <AccountNav />
-        </nav>
-
-        <div id="settings" popover="auto" className="pop" aria-label="Ajustes">
-          <h2>Ajustes</h2>
-          <Radio name="acc" legend="Acidentes" value={prefs.accidental} onChange={(v) => setPref("accidental", v)} options={[["sharp", "Sustenido ♯"], ["flat", "Bemol ♭"]]} />
-          <Radio name="sol" legend="Nomes de tons e notas" value={prefs.solfege ? "s" : "l"} onChange={(v) => setPref("solfege", v === "s")} options={[["l", "Letras (C D E)"], ["s", "Solfejo (Dó Ré Mi)"]]} />
-          <Radio name="sev" legend="Acordes sugeridos" value={prefs.sevenths} onChange={(v) => setPref("sevenths", v)} options={[["auto", "Como o atual"], ["triads", "Tríades"], ["sevenths", "Com sétima"]]} />
-        </div>
-
-        <div
-          id="saved"
-          popover="auto"
-          className="pop"
-          aria-label="Progressões salvas"
-          onToggle={(e) => e.newState === "open" && !fetching && (listError || saved.some((s) => s.pending && !s.rejected)) && retry()}
-        >
-          <h2>Progressões</h2>
-          {deleted && (deleted.owner ?? "") === userId && (
-            <div className="saved-note">
-              <p id="undo-msg">Progressão excluída.</p>
-              <button key={deleted.id} type="button" className="btn btn-quiet" autoFocus aria-describedby="undo-msg" onClick={() => restore(deleted)}>Desfazer</button>
-            </div>
-          )}
-          {listError ? (
-            <div className="saved-note">
-              <p className="hint" role="alert">Não deu para carregar sua conta. {listError}{saved.length ? " Mostrando o que está neste aparelho." : ""}</p>
-              <button type="button" className="btn btn-quiet" aria-disabled={fetching} onClick={() => !fetching && retry()}>{fetching ? "Tentando…" : "Tentar de novo"}</button>
-            </div>
-          ) : (
-            fetching && <p className="hint" role="status">Carregando…</p>
-          )}
-          {saved.length > 0 ? (
-            <ul className="saved">
-              {saved.map((s) => (
-                <li key={s.id}>
-                  <button type="button" className="saved-load" data-id={s.id} onClick={() => load(s)}>
-                    <span>{s.chords.flatMap((id) => chordFromId(id) ?? []).map((c) => chordText(c, prefs)).join(" · ")}</span>
-                    <small>{s.key ? keyName(s.key, prefs) : "Tom automático"}{s.capo ? ` · capo na casa ${s.capo}` : ""}</small>
-                    {s.pending && <small>{!s.rejected ? "Só neste aparelho, ainda não enviada" : s.chords.length > 128 ? "Não foi para a conta: passa de 128 acordes" : "Não foi para a conta: o servidor recusou"}</small>}
-                  </button>
-                  <button type="button" className="btn btn-quiet" onClick={() => remove(s)} aria-label={`Excluir ${s.name}`}>Excluir</button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            !fetching && !listError && <p className="hint">Nada salvo ainda. Monte um caminho e use “Salvar”.</p>
-          )}
-        </div>
-      </header>
+      <TopNav onBrand={reset} />
 
       <main className="stage">
         <section className={`now${cur ? " has-cur" : ""}`} aria-label="Acorde atual">
@@ -294,7 +209,8 @@ export function Modula() {
               <div className="trail-actions">
                 <button type="button" className="btn btn-quiet" onClick={back}>Voltar</button>
                 <button type="button" className="btn btn-quiet" onClick={() => flash("trail", playSequence(trail, steps.map((_, i) => soundAt(steps, i))))}>Ouvir caminho</button>
-                <button type="button" className="btn btn-quiet" onClick={saveTrail}>Salvar</button>
+                {editing && <button type="button" className="btn btn-quiet" onClick={() => saveTrail(false)}>Atualizar</button>}
+                <button type="button" className="btn btn-quiet" onClick={() => saveTrail(true)}>{editing ? "Salvar como nova" : "Salvar"}</button>
                 <button type="button" className="btn btn-quiet" onClick={reset}>Recomeçar</button>
               </div>
             </nav>
@@ -373,18 +289,3 @@ export function Modula() {
     </>
   );
 }
-
-function Radio<T extends string>({ name, legend, value, onChange, options }: { name: string; legend: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
-  return (
-    <fieldset className="radio">
-      <legend>{legend}</legend>
-      {options.map(([v, label]) => (
-        <label key={v}>
-          <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
-          <span>{label}</span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-

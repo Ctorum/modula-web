@@ -36,8 +36,17 @@ export function useStored<T extends object>(name: string, initial: T) {
 
 export const usePrefs = () => useStored<Prefs>("modula:prefs", DEFAULT_PREFS);
 
-export type Saved = { id: string; name: string; chords: string[]; forms?: (Forms | null)[]; key: Key | null; at: number; capo?: number; owner?: string; rejected?: boolean; pending?: boolean };
-type Draft = Pick<Saved, "name" | "chords" | "forms" | "key" | "capo">;
+export function readPrefs(): Prefs {
+  try {
+    return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem("modula:prefs") ?? "{}") };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export type Saved = { id: string; name: string; chords: string[]; forms?: (Forms | null)[]; key: Key | null; at: number; capo?: number; owner?: string; rejected?: boolean; pending?: boolean; public?: boolean };
+type Draft = Pick<Saved, "name" | "chords" | "forms" | "key" | "capo" | "public">;
+export type PublicProgression = Saved & { author: string };
 type Remote = Draft & { id: string; created_at: string };
 export type Outcome = "saved" | "pending" | "rejected" | "expired";
 
@@ -57,8 +66,8 @@ const writeCache = (owner: string, l: Saved[]) => {
   } catch {}
 };
 
-const fromRemote = ({ created_at, ...r }: Remote): Saved => ({ ...r, at: Date.parse(created_at) });
-const toRemote = ({ name, chords, forms, key, capo, at }: Saved) => ({ name: name.slice(0, 1000), chords, forms, key, capo: capo ?? 0, created_at: new Date(at).toISOString() });
+const fromRemote = <T extends Remote>({ created_at, ...r }: T) => ({ ...r, at: Date.parse(created_at) });
+const toRemote = ({ name, chords, forms, key, capo, at, public: shared }: Saved) => ({ public: shared, name: name.slice(0, 1000), chords, forms, key, capo: capo ?? 0, created_at: new Date(at).toISOString() });
 const newId = () => "prog_0" + Array.from(crypto.getRandomValues(new Uint8Array(25)), (b) => "0123456789abcdefghjkmnpqrstvwxyz"[b % 32]).join("");
 const status = (e: unknown) => (e instanceof ApiError ? e.status : -1);
 const userId = () => getSession()?.user.id;
@@ -138,4 +147,23 @@ export const progressionsApi = {
     write(read().filter((x) => x.id !== id));
   },
   restore: keep,
+  update: (item: Saved) => keep({ ...item, rejected: undefined }),
+  async listPublic(offset = 0): Promise<{ items: PublicProgression[]; total: number }> {
+    const page = await request<{ items: (Remote & { author: string })[]; total: number }>(`/progressions/public?offset=${offset}`);
+    return { total: page.total, items: page.items.map((x) => fromRemote(x) as PublicProgression) };
+  },
 };
+
+const OPEN = "modula:open";
+
+export const openInExplorer = (item: Saved) => sessionStorage.setItem(OPEN, JSON.stringify(item));
+
+export function takeOpened(): Saved | null {
+  try {
+    const raw = sessionStorage.getItem(OPEN);
+    sessionStorage.removeItem(OPEN);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}

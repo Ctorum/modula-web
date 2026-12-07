@@ -2,7 +2,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { request } from "./api.ts";
 
-export type User = { id: string; email: string; role: "user" | "reviewer" };
+export type User = { id: string; email: string; name: string; role: "user" | "reviewer"; created_at: string };
 export type Session = { token: string; user: User };
 
 const KEY = "modula:session";
@@ -49,4 +49,19 @@ export async function refreshSession() {
   if (!session) return;
   const user = await request<User>("/auth/me");
   if (getSession()?.token === session.token) setSession({ token: session.token, user });
+}
+
+export async function updateName(name: string) {
+  const user = await request<User>("/auth/me", { method: "PATCH", body: { name } });
+  const session = getSession();
+  if (session?.user.id === user.id) setSession({ token: session.token, user });
+}
+
+export async function changePassword(current: string, next: string) {
+  setSession(await request<Session>("/auth/password", { method: "PUT", body: { current_password: current, new_password: next } }));
+}
+
+export function signOut() {
+  sessionStorage.removeItem(VOICING_DRAFT);
+  setSession(null);
 }

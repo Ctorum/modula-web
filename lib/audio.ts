@@ -35,6 +35,15 @@ function capo(): number {
   }
 }
 
+function volume(): number {
+  try {
+    const v = JSON.parse(localStorage.getItem("modula:prefs") ?? "{}").volume;
+    return typeof v === "number" ? clamp(v / 100, 0, 1) : 1;
+  } catch {
+    return 1;
+  }
+}
+
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const freq = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -57,7 +66,6 @@ function ensure() {
   if (!ctx) {
     const c = (ctx = new AudioContext());
     master = c.createGain();
-    master.gain.value = 0.7;
     const comp = c.createDynamicsCompressor();
     master.connect(comp).connect(c.destination);
 
@@ -93,6 +101,7 @@ function ensure() {
     go.connect(gs).connect(verb);
 
   }
+  master.gain.value = 0.7 * volume() ** 2;
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
 }

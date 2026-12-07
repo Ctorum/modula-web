@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { AccountNav } from "@/components/AccountNav";
+import { TopNav } from "@/components/TopNav";
 import { InstrumentToggle } from "@/components/InstrumentToggle";
 import { LessonExample } from "@/components/LessonExample";
 import { LessonNav } from "@/components/LessonNav";
@@ -26,13 +25,7 @@ function Next({ id }: { id: string }) {
 export default function Aprender() {
   return (
     <>
-      <header className="top">
-        <Link href="/" className="brand">Modula</Link>
-        <nav className="top-nav" aria-label="Principal">
-          <Link href="/">Explorar acordes</Link>
-          <AccountNav />
-        </nav>
-      </header>
+      <TopNav />
       <main className="learn">
         <div className="learn-side">
           <h1>Aprender</h1>
