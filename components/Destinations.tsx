@@ -1,7 +1,8 @@
 "use client";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { playSequence } from "@/lib/audio";
 import { chordText, parseChord, type Chord } from "@/lib/theory/chord";
+import { useCatalog } from "@/lib/useCatalog";
 import { CONCEPTS } from "@/lib/theory/concepts";
 import { FN_LABEL } from "@/lib/theory/key";
 import { GROUPS, type Move } from "@/lib/theory/moves";
@@ -15,14 +16,16 @@ import { FnMark } from "./FnMark";
 const TENSION = ["Repouso", "Caminho", "Tensão", "Instável"];
 const SHOWN = 5;
 
-function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m: Move; cur: Chord; curShape?: Shape; curKeys?: number[]; prefs: Prefs; playing: boolean; onGo: (m: Move, shapeIdx?: number) => void; onListen: (m: Move) => void }) {
+function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m: Move; cur: Chord; curShape?: Shape; curKeys?: number[]; prefs: Prefs; playing: boolean; onGo: (m: Move, shapeIdx?: number) => void; onListen: (m: Move, shapeIdx?: number) => void }) {
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(false);
   const [si, setSi] = useState(0);
   const guitar = prefs.instrument === "guitar";
-  const list = useMemo(() => (seen && guitar ? capoShapes(m.chord, prefs.capo) : []), [seen, guitar, m.chord, prefs.capo]);
-  const forms = useMemo(() => (seen && !guitar ? pianoForms(m.chord, cur) : []), [seen, guitar, m.chord, cur]);
+  useCatalog();
+  const list = seen && guitar ? capoShapes(m.chord, prefs.capo) : [];
+  const forms = seen && !guitar ? pianoForms(m.chord, cur) : [];
   const total = guitar ? list.length : forms.length;
+  const chosen = Math.min(si, Math.max(total - 1, 0));
   const pid = useId();
   const concept = CONCEPTS[m.concept];
   const name = chordText(m.chord, prefs);
@@ -36,8 +39,8 @@ function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m:
         type="button"
         className="row-main"
         data-row
-        onClick={() => onGo(m, Math.min(si, Math.max(total - 1, 0)))}
-        onKeyDown={(e) => e.key === " " && (e.preventDefault(), onListen(m))}
+        onClick={() => onGo(m, chosen)}
+        onKeyDown={(e) => e.key === " " && (e.preventDefault(), onListen(m, chosen))}
         onKeyUp={(e) => e.key === " " && e.preventDefault()}
       >
         <span className="sr">Ir para </span>
@@ -49,7 +52,7 @@ function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m:
         </span>
         <span className="r-why">{m.why}</span>
       </button>
-      <button type="button" className="icon-btn" aria-label={`Ouvir ${name} depois de ${chordText(cur, prefs)}`} onClick={() => onListen(m)}>
+      <button type="button" className="icon-btn" aria-label={`Ouvir ${name} depois de ${chordText(cur, prefs)}`} onClick={() => onListen(m, chosen)}>
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>
       </button>
       <button type="button" className="icon-btn" aria-label={`${open ? "Ocultar" : "Ver"} por que ${name} funciona`} aria-expanded={open} aria-controls={pid} onClick={() => (setOpen(!open), setSeen(true))}>
@@ -58,7 +61,7 @@ function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m:
       <div className="more" id={pid} inert={!open}>
         <div className="more-in">
           <p className="more-p">{m.more}</p>
-          {seen && <ChordDiagram key={prefs.capo} chord={m.chord} from={{ chord: cur, shape: curShape, midis: curKeys }} prefs={prefs} shapes={list} voicings={forms} idx={Math.min(si, Math.max(total - 1, 0))} onIdx={setSi} compact />}
+          {seen && <ChordDiagram key={prefs.capo} chord={m.chord} from={{ chord: cur, shape: curShape, midis: curKeys }} prefs={prefs} shapes={list} voicings={forms} idx={chosen} onIdx={setSi} compact />}
           <ul className="facts">
             <li>{m.common}</li>
             <li>{m.bass}</li>
@@ -84,7 +87,7 @@ function Row({ m, cur, curShape, curKeys, prefs, playing, onGo, onListen }: { m:
   );
 }
 
-export function Destinations({ moves, cur, curShape, curKeys, prefs, playingId, onGo, onListen }: { moves: Move[]; cur: Chord; curShape?: Shape; curKeys?: number[]; prefs: Prefs; playingId: string | null; onGo: (m: Move, shapeIdx?: number) => void; onListen: (m: Move) => void }) {
+export function Destinations({ moves, cur, curShape, curKeys, prefs, playingId, onGo, onListen }: { moves: Move[]; cur: Chord; curShape?: Shape; curKeys?: number[]; prefs: Prefs; playingId: string | null; onGo: (m: Move, shapeIdx?: number) => void; onListen: (m: Move, shapeIdx?: number) => void }) {
   const [more, setMore] = useState<Record<string, boolean>>({});
   const root = useRef<HTMLDivElement>(null);
 

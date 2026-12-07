@@ -35,6 +35,12 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## API
+
+Contas, progressões salvas e formas de acorde vêm do [`modula-api`](https://github.com/Ctorum/modula-api). Por padrão o front chama a porta `8082` no mesmo host; para outro endereço, defina `NEXT_PUBLIC_API_URL`. A origem do front precisa estar no `CORS_ORIGIN` da API.
+
+Sem conta, as progressões ficam só no navegador e são enviadas para a conta no primeiro login. As rotas são `/entrar`, `/cadastrar` (formas de acorde) e `/revisao` (só para a role `reviewer`).
+
 ## Créditos
 
 Formas de violão: [chords-db](https://github.com/tabsy-gr/chords-db) (MIT, commit `43f8b4a`). Licença em `public/licenses/chords-db.txt`.

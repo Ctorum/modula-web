@@ -1,3 +1,4 @@
+import { catalog } from "./catalog.ts";
 import { chordId, chordPcs, transpose, type Chord } from "./chord.ts";
 import DB from "./guitar-shapes.json" with { type: "json" };
 import { mod } from "./names.ts";
@@ -37,6 +38,11 @@ export function barreOf(frets: (number | null)[]): Shape["barre"] {
   const to = at.at(-1)!;
   const clear = idx.every((i) => i < from || i > to || frets[i]! >= m);
   return at.length >= 2 && clear && (to - from + 1 === at.length || fr.length > 4) ? { fret: m, from, to } : null;
+}
+
+export function shapeFrom(frets: (number | null)[]): Shape {
+  const f = frets.filter((x): x is number => !!x);
+  return { frets, base: Math.max(0, ...f) <= 4 ? 1 : Math.min(...f), barre: barreOf(frets) };
 }
 
 export const emptyFrets = (): (number | null)[] => [null, null, null, null, null, null];
@@ -79,11 +85,7 @@ function search(need: Set<number>, bass: number, minPlayed: number) {
 
 /** Formas curadas (chords-db, MIT), validadas na geração; a busca só completa a lista. */
 const curated = (c: Chord) =>
-  ((DB as Record<string, (number | null)[][]>)[chordId(c)] ?? []).map((frets, score) => {
-    const f = frets.filter((x): x is number => !!x);
-    const s: Shape = { frets, base: Math.max(0, ...f) <= 4 ? 1 : Math.min(...f), barre: barreOf(frets) };
-    return { s, score };
-  });
+  ((catalog.guitar ?? (DB as Record<string, (number | null)[][]>))[chordId(c)] ?? []).map((frets, score) => ({ s: shapeFrom(frets), score }));
 
 /** Digitações no braço, as mais fáceis primeiro. `near` favorece formas próximas dessa (para ver o que muda). */
 export function shapes(c: Chord, near?: Shape, max = 6): Shape[] {
@@ -101,7 +103,7 @@ export function shapes(c: Chord, near?: Shape, max = 6): Shape[] {
   return [...db, ...found.filter((x) => !have.has(x.s.frets.join())).map((x) => ({ s: x.s, score: x.score + 100 }))]
     .map(({ s, score }) => ({ s, score: score + (near ? Math.abs(avg(s) - n) * 0.4 : 0) }))
     .sort((a, b) => a.score - b.score)
-    .slice(0, max)
+    .slice(0, Math.max(max, db.length))
     .map((x) => x.s);
 }
 

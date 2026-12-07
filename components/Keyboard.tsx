@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KEY_HI, KEY_LO } from "@/lib/theory/voicing";
 import { mod, noteName, type Prefs } from "@/lib/theory/names";
 
@@ -21,6 +21,17 @@ export function Keyboard({ midis, entering, leaving, onKey, prefs, compact }: {
   compact?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState<number>();
+  const tabStop = focused ?? ALL.find((m) => midis.includes(m)) ?? KEY_LO;
+  useEffect(() => {
+    const box = scroller.current;
+    const lit = [...(box?.querySelectorAll<HTMLElement>(".is-on") ?? [])];
+    if (!box || !lit.length) return;
+    const left = Math.min(...lit.map((el) => el.offsetLeft));
+    const right = Math.max(...lit.map((el) => el.offsetLeft + el.offsetWidth));
+    box.scrollLeft = Math.min(left, (left + right - box.clientWidth) / 2);
+  }, []);
   const move = (e: React.KeyboardEvent) => {
     const m = +((e.target as HTMLElement).dataset.m ?? 0);
     const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -42,16 +53,17 @@ export function Keyboard({ midis, entering, leaving, onKey, prefs, compact }: {
       </>
     );
     return onKey ? (
-      <button key={m} type="button" data-m={m} className={cls} style={style} aria-pressed={on} aria-label={`${name}${oct}`} onClick={() => onKey(m)}>{inner}</button>
+      <button key={m} type="button" data-m={m} className={cls} style={style} aria-pressed={on} aria-label={`${name}${oct}`} tabIndex={m === tabStop ? 0 : -1} onFocus={() => setFocused(m)} onClick={() => onKey(m)}>{inner}</button>
     ) : (
       <div key={m} className={cls} style={style}>{inner}</div>
     );
   };
   const summary = midis.map((m) => noteName(m, prefs)).join(", ");
-  return (
+  const keys = (
     <div className={`keys${compact ? " is-compact" : ""}`} ref={root} role={onKey ? "group" : "img"} aria-label={onKey ? "Teclado, duas oitavas, de Dó 3 a Si 4" : `Piano: ${summary}`} onKeyDown={onKey ? move : undefined}>
       {WHITES.map((m) => key(m, false))}
       {BLACKS.map((m) => key(m, true))}
     </div>
   );
+  return onKey && !compact ? <div className="keys-scroll" ref={scroller}>{keys}</div> : keys;
 }

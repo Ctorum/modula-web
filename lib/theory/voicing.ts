@@ -1,4 +1,5 @@
-import { Q, chordPcs, type Chord } from "./chord.ts";
+import { catalog } from "./catalog.ts";
+import { Q, chordId, chordPcs, type Chord } from "./chord.ts";
 import { mod } from "./names.ts";
 
 export type Voicing = { bass: number; notes: number[] };
@@ -56,6 +57,7 @@ function jazzForms(c: Chord): PianoForm[] {
 export function pianoForms(c: Chord, prevChord?: Chord): PianoForm[] {
   const v = voice(c, prevChord ? voice(prevChord) : undefined);
   const out: PianoForm[] = [{ name: prevChord ? "Conduzida" : "Sugerida", midis: [v.bass, ...v.notes] }];
+  out.push(...(catalog.piano[chordId(c)] ?? []));
   const pcs = [...new Set(chordPcs(c))]; // em ordem de empilhamento: raiz, terça, quinta, sétima...
   const slash = c.bass !== undefined && c.bass !== c.root;
   const closed = (low: number) => {

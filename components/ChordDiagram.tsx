@@ -26,7 +26,7 @@ export type From = { chord: Chord; shape?: Shape; midis?: number[] };
  * Troque a `key` do componente para descartar a edição quando o acorde ou a forma mudar.
  */
 export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx, onPick, compact }: {
-  chord?: Chord; from?: From; prefs: Prefs; shapes: Shape[]; voicings: PianoForm[]; idx: number; onIdx: (i: number) => void; onPick?: (c: Chord) => void; compact?: boolean;
+  chord?: Chord; from?: From; prefs: Prefs; shapes: Shape[]; voicings: PianoForm[]; idx: number; onIdx: (i: number) => void; onPick?: (c: Chord, positions: (number | null)[]) => void; compact?: boolean;
 }) {
   const guitar = prefs.instrument === "guitar";
   const capo = guitar ? prefs.capo : 0;
@@ -143,7 +143,7 @@ export function ChordDiagram({ chord, from, prefs, shapes, voicings, idx, onIdx,
           {edited && picked.length < 3 && <p className="hint">Marque pelo menos três notas.</p>}
           {edited && picked.length >= 3 && found.length === 0 && <p className="hint hint-err">Essa combinação não tem nome comum. Tente trocar uma nota.</p>}
           {found.slice(0, 4).map((c) => (
-            <button key={chordText(c, prefs)} type="button" className="chip" onClick={() => onPick(c)}>
+            <button key={chordText(c, prefs)} type="button" className="chip" onClick={() => onPick(c, guitar ? frets : [...midis].sort((a, b) => a - b))}>
               <ChordName chord={c} prefs={prefs} />
             </button>
           ))}
