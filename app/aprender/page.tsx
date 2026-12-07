@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AccountNav } from "@/components/AccountNav";
 import { InstrumentToggle } from "@/components/InstrumentToggle";
 import { LessonExample } from "@/components/LessonExample";
 import { LessonNav } from "@/components/LessonNav";
@@ -29,6 +30,7 @@ export default function Aprender() {
         <Link href="/" className="brand">Modula</Link>
         <nav className="top-nav" aria-label="Principal">
           <Link href="/">Explorar acordes</Link>
+          <AccountNav />
         </nav>
       </header>
       <main className="learn">

@@ -250,18 +250,18 @@ function guitar(c: AudioContext, midi: number, t: number, dur: number, vel: numb
 // ---------- API ----------
 
 /** Toca um acorde e devolve a duração em segundos. Piano: leve arpejo; violão: rasgueado da forma mais fácil. */
-export function playChord(chord: Chord, at = 0, dur = 1.5): number {
+export function playChord(chord: Chord, at = 0, dur = 1.5, form?: (number | null)[]): number {
   const c = ensure();
   const t0 = c.currentTime + 0.02 + at;
   if (instrument() === "guitar") {
     const n = capo();
-    const sh = capoShapes(chord, n)[0];
+    const frets = form ?? capoShapes(chord, n)[0]?.frets;
     const v = voice(chord);
-    const midis = sh ? shapeMidi(sh, n) : [v.bass, ...v.notes];
+    const midis = frets ? shapeMidi({ frets, base: 1, barre: null }, n) : [v.bass, ...v.notes];
     midis.forEach((m, i) => guitar(c, m, t0 + i * 0.042, dur, i < 2 ? 0.14 : 0.12));
     return at + dur;
   }
-  const v = voice(chord, last);
+  const v = form ? { bass: form[0]!, notes: form.slice(1) as number[] } : voice(chord, last);
   last = v;
   piano(c, v.bass, t0, dur, 0.22);
   v.notes.forEach((m, i) => piano(c, m, t0 + 0.012 + i * 0.018, dur - 0.05, 0.12));
@@ -269,15 +269,15 @@ export function playChord(chord: Chord, at = 0, dur = 1.5): number {
 }
 
 /** Toca A e depois B, com condução de vozes. */
-export function playTransition(a: Chord, b: Chord) {
+export function playTransition(a: Chord, b: Chord, aForm?: (number | null)[], bForm?: (number | null)[]) {
   last = undefined;
-  playChord(a, 0, 1.1);
-  return playChord(b, 1.0, 1.8);
+  playChord(a, 0, 1.1, aForm);
+  return playChord(b, 1.0, 1.8, bForm);
 }
 
-export function playSequence(chords: Chord[]) {
+export function playSequence(chords: Chord[], forms?: ((number | null)[] | undefined)[]) {
   last = undefined;
-  chords.forEach((c, i) => playChord(c, i * 1.05, i === chords.length - 1 ? 2 : 1.2));
+  chords.forEach((c, i) => playChord(c, i * 1.05, i === chords.length - 1 ? 2 : 1.2, forms?.[i]));
   return chords.length * 1.05 + 1;
 }
 

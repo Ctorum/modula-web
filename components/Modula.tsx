@@ -1,15 +1,21 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { errorMessage } from "@/lib/api";
 import { playChord, playSequence, playTransition } from "@/lib/audio";
-import { capoShapes } from "@/lib/theory/fretboard";
+import { useSession } from "@/lib/session";
+import { useCatalog } from "@/lib/useCatalog";
+import { capoShapes, shapeFrom } from "@/lib/theory/fretboard";
+import { chosenForm, formAt, formsToSave, playedForm, samePositions, withForm, type Positions, type Step } from "@/lib/theory/forms";
 import { pianoForms } from "@/lib/theory/voicing";
 import { chordFromId, chordId, chordPcs, chordText, type Chord } from "@/lib/theory/chord";
 import { ALL_KEYS, analyze, inferKeys } from "@/lib/theory/key";
 import { describeChord } from "@/lib/theory/label";
 import { GROUPS, movesFrom, type Move } from "@/lib/theory/moves";
 import { keyName, noteName, type Key, type Prefs } from "@/lib/theory/names";
-import { progressionsApi, usePrefs, type Saved } from "@/lib/storage";
+import { progressionsApi, usePrefs, type Outcome, type Saved } from "@/lib/storage";
+import { AccountNav } from "./AccountNav";
 import { CapoControl } from "./CapoControl";
 import { ChordDiagram } from "./ChordDiagram";
 import { ChordInput } from "./ChordInput";
@@ -17,6 +23,12 @@ import { ChordName } from "./ChordName";
 import { Destinations } from "./Destinations";
 import { FnMark } from "./FnMark";
 
+const SAVE_MESSAGES: Record<Outcome, string> = {
+  saved: "Progressão salva.",
+  pending: "Salva neste aparelho. Vai para a conta quando a conexão voltar.",
+  rejected: "Salva só neste aparelho: o servidor recusou.",
+  expired: "Sua sessão expirou. A progressão fica neste aparelho até você entrar de novo.",
+};
 const EXAMPLES = ["C", "Am7", "G7", "Dm7"];
 const kid = (k: Key) => `${k.tonic}-${k.mode}`;
 const fromKid = (s: string): Key => ({ tonic: +s.split("-")[0], mode: s.split("-")[1] as Key["mode"] });
@@ -24,11 +36,19 @@ const parseEx = (s: string): Chord => ({ root: { C: 0, A: 9, G: 7, D: 2 }[s[0]]!
 
 export function Modula() {
   const [prefs, setPrefs] = usePrefs();
-  const [trail, setTrail] = useState<Chord[]>([]);
+  const session = useSession();
+  const userId = session === undefined ? undefined : (session?.user.id ?? "");
+  useCatalog();
+  const [steps, setSteps] = useState<Step[]>([]);
+  const trail = useMemo(() => steps.map((s) => s.chord), [steps]);
   const [keyOv, setKeyOv] = useState<Key | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<{ msg: string } | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
+  const [fetching, setFetching] = useState(true);
+  const [listError, setListError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [deleted, setDeleted] = useState<Saved | null>(null);
   const [online, setOnline] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -38,21 +58,56 @@ export function Modula() {
   const moves = useMemo(() => (cur ? movesFrom(cur, key, prefs) : []), [cur, key, prefs]);
   const ana = cur ? analyze(cur, key) : null;
   const guitar = prefs.instrument === "guitar";
-  const shapeList = useMemo(() => (cur && guitar ? capoShapes(cur, prefs.capo) : []), [cur, guitar, prefs.capo]);
-  const [pick, setPick] = useState({ id: "", i: 0 });
-  const keyForms = useMemo(() => (cur && !guitar ? pianoForms(cur, trail.at(-2)) : []), [cur, guitar, trail]);
-  const formKey = (c: Chord) => chordId(c) + prefs.instrument + prefs.capo;
-  const shapeIdx = cur && pick.id === formKey(cur) ? pick.i : 0;
+  const stored = cur && chosenForm(steps[steps.length - 1], prefs.instrument, prefs.capo);
+  const shapeList = cur && guitar ? capoShapes(cur, prefs.capo) : [];
+  const keyForms = cur && !guitar ? pianoForms(cur, trail.at(-2)) : [];
+  const positionsList: Positions[] = guitar ? shapeList.map((x) => x.frets) : keyForms.map((x) => x.midis);
+  const found = stored ? positionsList.findIndex((p) => samePositions(p, stored)) : 0;
+  if (stored && found < 0) {
+    if (guitar) shapeList.unshift(shapeFrom(stored));
+    else keyForms.unshift({ name: "Salva", midis: stored as number[] });
+  }
+  const shapeIdx = Math.max(0, found);
   const curShape = shapeList[shapeIdx];
   const curKeys = keyForms[shapeIdx]?.midis;
+  const soundAt = (list: Step[], i: number) => playedForm(list, i, prefs.instrument, prefs.capo);
+  const pickForm = (i: number) => {
+    const positions = guitar ? shapeList[i]?.frets : keyForms[i]?.midis;
+    setSteps((l) => [...l.slice(0, -1), withForm(l[l.length - 1], prefs.instrument, positions, prefs.capo)]);
+  };
+
+  const retry = () => setAttempt((n) => n + 1);
 
   useEffect(() => {
-    void progressionsApi.list().then(setSaved);
+    if (userId === undefined) return;
+    let stale = false;
+    const show = () => !stale && setSaved(progressionsApi.local());
+    void (async () => {
+      await null;
+      if (stale) return;
+      show();
+      setFetching(true);
+      const error = await progressionsApi.list().then(() => "", errorMessage);
+      if (stale) return;
+      show();
+      setListError(error);
+      setFetching(false);
+      await progressionsApi.sync().catch(() => {});
+      show();
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [userId, attempt]);
+
+  useEffect(() => {
     const on = () => setOnline(navigator.onLine);
     on();
+    addEventListener("online", retry);
     addEventListener("online", on);
     addEventListener("offline", on);
     return () => {
+      removeEventListener("online", retry);
       removeEventListener("online", on);
       removeEventListener("offline", on);
     };
@@ -69,38 +124,63 @@ export function Modula() {
     setTimeout(() => setPlayingId((p) => (p === id ? null : p)), secs * 1000);
   };
 
-  const push = useCallback((c: Chord, sound = true) => {
-    if (sound) {
-      if (cur) flash(chordId(c), playTransition(cur, c));
-      else playChord(c);
-    }
-    setTrail((t) => [...t, c]);
-  }, [cur]);
+  const push = (c: Chord, positions?: Positions) => {
+    const next = [...steps, withForm({ chord: c, forms: {} }, prefs.instrument, positions, prefs.capo)];
+    const end = next.length - 1;
+    if (cur) flash(chordId(c), playTransition(cur, c, soundAt(next, end - 1), soundAt(next, end)));
+    else playChord(c, 0, 1.5, soundAt(next, 0));
+    setSteps(next);
+  };
 
   const go = (m: Move, shapeIdx = 0) => {
-    push(m.chord);
-    setPick({ id: formKey(m.chord), i: shapeIdx });
+    push(m.chord, formAt(m.chord, cur, prefs.instrument, prefs.capo, shapeIdx));
     if (m.modKey) setKeyOv(m.modKey);
   };
-  const listen = (m: Move) => cur && flash(m.id, playTransition(cur, m.chord));
-  const back = () => setTrail((t) => t.slice(0, -1));
-  const reset = () => (setTrail([]), setKeyOv(null));
+  const listen = (m: Move, shapeIdx = 0) =>
+    cur && flash(m.id, playTransition(cur, m.chord, soundAt(steps, steps.length - 1), formAt(m.chord, cur, prefs.instrument, prefs.capo, shapeIdx)));
+  const back = () => setSteps((l) => l.slice(0, -1));
+  const reset = () => (setSteps([]), setKeyOv(null));
 
+  const fail = (e: unknown) => setToast({ msg: errorMessage(e) });
   const saveTrail = async () => {
-    const s = await progressionsApi.save({ name: trail.map((c) => chordText(c, prefs)).join(" · "), chords: trail.map(chordId), key: keyOv, capo: prefs.capo });
-    setSaved((l) => [s, ...l]);
-    setToast({ msg: "Progressão salva." });
+    try {
+      const outcome = await progressionsApi.save({ name: trail.map((c) => chordText(c, prefs)).join(" · "), chords: trail.map(chordId), forms: formsToSave(steps, prefs.instrument, prefs.capo), key: keyOv, capo: prefs.capo });
+      setSaved(progressionsApi.local());
+      setToast({ msg: SAVE_MESSAGES[outcome] });
+    } catch (e) {
+      fail(e);
+    }
   };
   const load = (s: Saved) => {
-    setTrail(s.chords.flatMap((id) => chordFromId(id) ?? []));
+    setSteps(s.chords.flatMap((id, i) => {
+      const chord = chordFromId(id);
+      return chord ? [{ chord, forms: s.forms?.[i] ?? {}, capo: s.capo ?? 0 }] : [];
+    }));
     setKeyOv(s.key);
     setPrefs({ ...prefs, capo: s.capo ?? 0 });
     document.getElementById("saved")?.hidePopover?.();
   };
+  const restore = async (s: Saved) => {
+    try {
+      const outcome = await progressionsApi.restore(s);
+      flushSync(() => {
+        setSaved(progressionsApi.local());
+        setDeleted(null);
+      });
+      document.querySelector<HTMLElement>(`#saved [data-id="${s.id}"]`)?.focus();
+      if (outcome !== "saved") setToast({ msg: SAVE_MESSAGES[outcome] });
+    } catch (e) {
+      fail(e);
+    }
+  };
   const remove = async (s: Saved) => {
-    await progressionsApi.remove(s.id);
-    setSaved((l) => l.filter((x) => x.id !== s.id));
-    setToast({ msg: "Progressão excluída.", undo: async () => { await progressionsApi.restore(s); setSaved(await progressionsApi.list()); setToast(null); } });
+    try {
+      await progressionsApi.remove(s.id);
+      setSaved(progressionsApi.local());
+      setDeleted(s);
+    } catch (e) {
+      fail(e);
+    }
   };
 
   useEffect(() => {
@@ -132,8 +212,8 @@ export function Modula() {
       shapes={shapeList}
       voicings={keyForms}
       idx={shapeIdx}
-      onIdx={(i) => cur && setPick({ id: formKey(cur), i })}
-      onPick={(c) => push(c)}
+      onIdx={(i) => cur && pickForm(i)}
+      onPick={push}
     />
   </div>
   );
@@ -147,6 +227,7 @@ export function Modula() {
           <Link href="/aprender">Aprender</Link>
           <button type="button" className="btn btn-quiet" popoverTarget="saved">Progressões{saved.length ? ` (${saved.length})` : ""}</button>
           <button type="button" className="btn btn-quiet" popoverTarget="settings">Ajustes</button>
+          <AccountNav />
         </nav>
 
         <div id="settings" popover="auto" className="pop" aria-label="Ajustes">
@@ -156,22 +237,43 @@ export function Modula() {
           <Radio name="sev" legend="Acordes sugeridos" value={prefs.sevenths} onChange={(v) => setPref("sevenths", v)} options={[["auto", "Como o atual"], ["triads", "Tríades"], ["sevenths", "Com sétima"]]} />
         </div>
 
-        <div id="saved" popover="auto" className="pop" aria-label="Progressões salvas">
+        <div
+          id="saved"
+          popover="auto"
+          className="pop"
+          aria-label="Progressões salvas"
+          onToggle={(e) => e.newState === "open" && !fetching && (listError || saved.some((s) => s.pending && !s.rejected)) && retry()}
+        >
           <h2>Progressões</h2>
-          {saved.length === 0 ? (
-            <p className="hint">Nada salvo ainda. Monte um caminho e use “Salvar”.</p>
+          {deleted && (deleted.owner ?? "") === userId && (
+            <div className="saved-note">
+              <p id="undo-msg">Progressão excluída.</p>
+              <button key={deleted.id} type="button" className="btn btn-quiet" autoFocus aria-describedby="undo-msg" onClick={() => restore(deleted)}>Desfazer</button>
+            </div>
+          )}
+          {listError ? (
+            <div className="saved-note">
+              <p className="hint" role="alert">Não deu para carregar sua conta. {listError}{saved.length ? " Mostrando o que está neste aparelho." : ""}</p>
+              <button type="button" className="btn btn-quiet" aria-disabled={fetching} onClick={() => !fetching && retry()}>{fetching ? "Tentando…" : "Tentar de novo"}</button>
+            </div>
           ) : (
+            fetching && <p className="hint" role="status">Carregando…</p>
+          )}
+          {saved.length > 0 ? (
             <ul className="saved">
               {saved.map((s) => (
                 <li key={s.id}>
-                  <button type="button" className="saved-load" onClick={() => load(s)}>
+                  <button type="button" className="saved-load" data-id={s.id} onClick={() => load(s)}>
                     <span>{s.chords.flatMap((id) => chordFromId(id) ?? []).map((c) => chordText(c, prefs)).join(" · ")}</span>
                     <small>{s.key ? keyName(s.key, prefs) : "Tom automático"}{s.capo ? ` · capo na casa ${s.capo}` : ""}</small>
+                    {s.pending && <small>{!s.rejected ? "Só neste aparelho, ainda não enviada" : s.chords.length > 128 ? "Não foi para a conta: passa de 128 acordes" : "Não foi para a conta: o servidor recusou"}</small>}
                   </button>
                   <button type="button" className="btn btn-quiet" onClick={() => remove(s)} aria-label={`Excluir ${s.name}`}>Excluir</button>
                 </li>
               ))}
             </ul>
+          ) : (
+            !fetching && !listError && <p className="hint">Nada salvo ainda. Monte um caminho e use “Salvar”.</p>
           )}
         </div>
       </header>
@@ -183,7 +285,7 @@ export function Modula() {
               <ol className="trail">
                 {trail.map((c, i) => (
                   <li key={i}>
-                    <button type="button" aria-current={i === trail.length - 1 ? "step" : undefined} aria-label={`Voltar para ${chordText(c, prefs)}`} onClick={() => setTrail(trail.slice(0, i + 1))}>
+                    <button type="button" aria-current={i === trail.length - 1 ? "step" : undefined} aria-label={`Voltar para ${chordText(c, prefs)}`} onClick={() => setSteps(steps.slice(0, i + 1))}>
                       <ChordName chord={c} prefs={prefs} />
                     </button>
                   </li>
@@ -191,7 +293,7 @@ export function Modula() {
               </ol>
               <div className="trail-actions">
                 <button type="button" className="btn btn-quiet" onClick={back}>Voltar</button>
-                <button type="button" className="btn btn-quiet" onClick={() => flash("trail", playSequence(trail))}>Ouvir caminho</button>
+                <button type="button" className="btn btn-quiet" onClick={() => flash("trail", playSequence(trail, steps.map((_, i) => soundAt(steps, i))))}>Ouvir caminho</button>
                 <button type="button" className="btn btn-quiet" onClick={saveTrail}>Salvar</button>
                 <button type="button" className="btn btn-quiet" onClick={reset}>Recomeçar</button>
               </div>
@@ -265,7 +367,6 @@ export function Modula() {
         {toast && (
           <div className="toast">
             <span>{toast.msg}</span>
-            {toast.undo && <button type="button" className="btn btn-quiet" onClick={toast.undo}>Desfazer</button>}
           </div>
         )}
       </div>
