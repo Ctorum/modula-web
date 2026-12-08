@@ -44,11 +44,11 @@ export function readPrefs(): Prefs {
   }
 }
 
-export type Saved = { id: string; name: string; chords: string[]; forms?: (Forms | null)[]; key: Key | null; at: number; capo?: number; owner?: string; rejected?: boolean; pending?: boolean; public?: boolean; instrument?: "piano" | "guitar" };
+export type Saved = { id: string; name: string; chords: string[]; forms?: (Forms | null)[]; key: Key | null; at: number; capo?: number; owner?: string; rejected?: boolean | "limit"; pending?: boolean; public?: boolean; instrument?: "piano" | "guitar" };
 type Draft = Pick<Saved, "name" | "chords" | "forms" | "key" | "capo" | "public">;
 export type PublicProgression = Saved & { author: string };
 type Remote = Draft & { id: string; created_at: string };
-export type Outcome = "saved" | "pending" | "rejected" | "expired";
+export type Outcome = "saved" | "pending" | "rejected" | "full" | "expired";
 
 const KEY = "modula:saved";
 const cacheKey = (owner: string) => `modula:account:${owner}`;
@@ -99,8 +99,9 @@ async function push(item: Saved) {
     writeCache(owner, [sent, ...read(cacheKey(owner)).filter((x) => x.id !== id)]);
     write(read().filter((x) => x.id !== id));
   } catch (e) {
-    if (![400, 409, 413, 422].includes(status(e))) throw e;
-    write(read().map((x) => (x.id === id ? { ...x, rejected: true } : x)));
+    if (![400, 409, 422].includes(status(e))) throw e;
+    const rejected = status(e) === 422 ? "limit" : true;
+    write(read().map((x) => (x.id === id ? { ...x, rejected } : x)));
   }
 }
 
@@ -114,7 +115,7 @@ async function keep(item: Saved): Promise<Outcome> {
     return status(e) === 401 ? "expired" : "pending";
   }
   const left = read().find((x) => x.id === item.id);
-  return !left ? "saved" : left.rejected ? "rejected" : "pending";
+  return !left ? "saved" : left.rejected === "limit" ? "full" : left.rejected ? "rejected" : "pending";
 }
 
 export const progressionsApi = {

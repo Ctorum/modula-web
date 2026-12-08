@@ -1,7 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, errorMessage } from "@/lib/api";
+import { ApiError, errorMessage, tooManyAttempts } from "@/lib/api";
 import { changePassword } from "@/lib/session";
 
 type Field = "current" | "next" | "confirm";
@@ -44,7 +44,7 @@ export function PasswordForm({ email }: { email: string }) {
     } catch (err) {
       const status = err instanceof ApiError ? err.status : -1;
       fail(
-        errorMessage(err, { 400: RULE, 403: "Senha atual incorreta.", 429: "Muitas tentativas. Espere um pouco e tente de novo." }),
+        errorMessage(err, { 400: RULE, 403: "Senha atual incorreta.", 429: tooManyAttempts(err) }),
         status === 403 ? "current" : status === 400 ? "next" : null,
       );
     } finally {
