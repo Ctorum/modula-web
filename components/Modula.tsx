@@ -5,7 +5,8 @@ import { playChord, playSequence, playTransition } from "@/lib/audio";
 import { getSession } from "@/lib/session";
 import { useCatalog } from "@/lib/useCatalog";
 import { capoShapes, shapeFrom } from "@/lib/theory/fretboard";
-import { chosenForm, fits, formAt, formsToSave, playedForm, samePositions, withForm, type Positions, type Step } from "@/lib/theory/forms";
+import { chosenForm, fits, formAt, playedForm, samePositions, withForm, type Positions, type Step } from "@/lib/theory/forms";
+import { canUndo, emptyPath, insert, pathFrom, remove, reshape, savePayload, select, swap, undo, type Path } from "@/lib/theory/path";
 import { pianoForms } from "@/lib/theory/voicing";
 import { chordFromId, chordId, chordPcs, chordText, type Chord } from "@/lib/theory/chord";
 import { ALL_KEYS, analyze, inferKeys } from "@/lib/theory/key";
@@ -38,8 +39,10 @@ const parseEx = (s: string): Chord => ({ root: { C: 0, A: 9, G: 7, D: 2 }[s[0]]!
 export function Modula() {
   const [prefs, setPrefs] = usePrefs();
   useCatalog();
-  const [steps, setSteps] = useState<Step[]>([]);
+  const [path, setPath] = useState<Path>(emptyPath);
+  const { steps, sel: at } = path;
   const trail = useMemo(() => steps.map((s) => s.chord), [steps]);
+  const [swapping, setSwapping] = useState(false);
   const [keyOv, setKeyOv] = useState<Key | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string } | null>(null);
@@ -48,15 +51,18 @@ export function Modula() {
   const inputRef = useRef<HTMLInputElement>(null);
   useProgressions();
 
-  const cur = trail.at(-1);
+  const cur = trail[at];
+  const prev = trail[at - 1];
+  const swapMode = swapping && !!cur;
+  const origin = swapMode && prev ? prev : cur;
   const cands = useMemo(() => inferKeys(trail), [trail]);
   const key = keyOv ?? cands[0].key;
-  const moves = useMemo(() => (cur ? movesFrom(cur, key, prefs) : []), [cur, key, prefs]);
+  const moves = useMemo(() => (origin ? movesFrom(origin, key, prefs) : []), [origin, key, prefs]);
   const ana = cur ? analyze(cur, key) : null;
   const guitar = prefs.instrument === "guitar";
-  const stored = cur && chosenForm(steps[steps.length - 1], prefs.instrument, prefs.capo);
+  const stored = cur && chosenForm(steps[at], prefs.instrument, prefs.capo);
   const shapeList = cur && guitar ? capoShapes(cur, prefs.capo) : [];
-  const keyForms = cur && !guitar ? pianoForms(cur, trail.at(-2)) : [];
+  const keyForms = cur && !guitar ? pianoForms(cur, prev) : [];
   const positionsList: Positions[] = guitar ? shapeList.map((x) => x.frets) : keyForms.map((x) => x.midis);
   const found = stored ? positionsList.findIndex((p) => samePositions(p, stored)) : 0;
   if (stored && found < 0) {
@@ -67,9 +73,13 @@ export function Modula() {
   const curShape = shapeList[shapeIdx];
   const curKeys = keyForms[shapeIdx]?.midis;
   const soundAt = (list: Step[], i: number) => playedForm(list, i, prefs.instrument, prefs.capo);
+  const originAt = swapMode && prev ? at - 1 : at;
+  const originForm = origin ? soundAt(steps, originAt) : undefined;
+  const originShape = origin && guitar ? (originAt === at ? curShape : capoShapes(origin, prefs.capo).find((x) => originForm && samePositions(x.frets, originForm)) ?? shapeFrom(originForm ?? [])) : undefined;
+  const originKeys = origin && !guitar ? (originAt === at ? curKeys : (originForm as number[] | undefined)) : undefined;
   const pickForm = (i: number) => {
     const positions = guitar ? shapeList[i]?.frets : keyForms[i]?.midis;
-    setSteps((l) => [...l.slice(0, -1), withForm(l[l.length - 1], prefs.instrument, positions, prefs.capo)]);
+    setPath((p) => reshape(p, prefs.instrument, positions, prefs.capo));
   };
 
   useEffect(() => {
@@ -83,10 +93,11 @@ export function Modula() {
       startInstrumentApplied = true;
       setPrefs({ ...stored, instrument: start, capo: opened ? (opened.capo ?? 0) : stored.capo });
       if (!opened) return;
-      setSteps(opened.chords.flatMap((id, i) => {
+      setPath(pathFrom(opened.chords.flatMap((id, i) => {
         const chord = chordFromId(id);
         return chord ? [{ chord, forms: opened.forms?.[i] ?? {}, capo: opened.capo ?? 0 }] : [];
-      }));
+      })));
+      setSwapping(false);
       setKeyOv(opened.key);
       setEditing((opened.owner ?? "") === (getSession()?.user.id ?? "") ? opened : null);
     })();
@@ -118,27 +129,34 @@ export function Modula() {
   };
 
   const push = (c: Chord, positions?: Positions) => {
-    const next = [...steps, withForm({ chord: c, forms: {} }, prefs.instrument, positions, prefs.capo)];
-    const end = next.length - 1;
-    if (cur) flash(chordId(c), playTransition(cur, c, soundAt(next, end - 1), soundAt(next, end)));
-    else playChord(c, 0, 1.5, soundAt(next, 0));
-    setSteps(next);
+    const step = withForm({ chord: c, forms: {} }, prefs.instrument, positions, prefs.capo);
+    const next = swapMode ? swap(path, step) : insert(path, step);
+    const before = next.steps[next.sel - 1]?.chord;
+    if (before) flash(chordId(c), playTransition(before, c, soundAt(next.steps, next.sel - 1), soundAt(next.steps, next.sel)));
+    else playChord(c, 0, 1.5, soundAt(next.steps, next.sel));
+    setPath(next);
+    setSwapping(false);
   };
 
   const go = (m: Move, shapeIdx = 0) => {
-    push(m.chord, formAt(m.chord, cur, prefs.instrument, prefs.capo, shapeIdx));
+    push(m.chord, formAt(m.chord, origin, prefs.instrument, prefs.capo, shapeIdx));
     if (m.modKey) setKeyOv(m.modKey);
   };
   const listen = (m: Move, shapeIdx = 0) =>
-    cur && flash(m.id, playTransition(cur, m.chord, soundAt(steps, steps.length - 1), formAt(m.chord, cur, prefs.instrument, prefs.capo, shapeIdx)));
-  const back = () => setSteps((l) => l.slice(0, -1));
-  const reset = () => (setSteps([]), setKeyOv(null), setEditing(null));
+    origin && flash(m.id, playTransition(origin, m.chord, originForm, formAt(m.chord, origin, prefs.instrument, prefs.capo, shapeIdx)));
+  const removeSelected = () => (setPath(remove), setSwapping(false));
+  const undoLast = () => (setPath(undo), setSwapping(false));
+  const pick = (i: number) => {
+    setPath((p) => select(p, i));
+    playChord(trail[i], 0, 1.5, soundAt(steps, i));
+  };
+  const reset = () => (setPath(emptyPath()), setSwapping(false), setKeyOv(null), setEditing(null));
 
   const fail = (e: unknown) => setToast({ msg: errorMessage(e) });
   const autoName = (ids: string[]) => ids.flatMap((id) => chordFromId(id) ?? []).map((c) => chordText(c, prefs)).join(" · ");
   const saveTrail = async (asNew: boolean) => {
-    const chords = trail.map(chordId);
-    const draft = { chords, forms: formsToSave(steps, prefs.instrument, prefs.capo), key: keyOv, capo: prefs.capo };
+    const { chords, forms } = savePayload(path, prefs.instrument, prefs.capo);
+    const draft = { chords, forms, key: keyOv, capo: prefs.capo };
     try {
       if (editing && !asNew) {
         const name = editing.name === autoName(editing.chords) ? autoName(chords) : editing.name;
@@ -212,14 +230,16 @@ export function Modula() {
               <ol className="trail">
                 {trail.map((c, i) => (
                   <li key={i}>
-                    <button type="button" aria-current={i === trail.length - 1 ? "step" : undefined} aria-label={`Voltar para ${chordText(c, prefs)}`} onClick={() => setSteps(steps.slice(0, i + 1))}>
+                    <button type="button" aria-current={i === at ? "step" : undefined} aria-label={`Selecionar ${chordText(c, prefs)}, acorde ${i + 1} de ${trail.length}`} onClick={() => pick(i)}>
                       <ChordName chord={c} prefs={prefs} />
                     </button>
                   </li>
                 ))}
               </ol>
               <div className="trail-actions">
-                <button type="button" className="btn btn-quiet" onClick={back}>Voltar</button>
+                <button type="button" className="btn btn-quiet" onClick={undoLast} disabled={!canUndo(path)}>Desfazer</button>
+                <button type="button" className="btn btn-quiet" aria-pressed={swapMode} onClick={() => setSwapping((v) => !v)}>Trocar</button>
+                <button type="button" className="btn btn-quiet" onClick={removeSelected}>Remover</button>
                 <button type="button" className="btn btn-quiet" onClick={() => flash("trail", playSequence(trail, steps.map((_, i) => soundAt(steps, i))))}>Ouvir caminho</button>
                 {editing && <button type="button" className="btn btn-quiet" onClick={() => saveTrail(false)}>Atualizar</button>}
                 <button type="button" className="btn btn-quiet" onClick={() => saveTrail(true)}>{editing ? "Salvar como nova" : "Salvar"}</button>
@@ -272,7 +292,8 @@ export function Modula() {
           {cur ? (
             <>
               <p className="kbd-hint">Setas navegam, Enter vai, Espaço ouve, / foca o campo.</p>
-              <Destinations key={`${chordId(cur)}${kid(key)}`} moves={moves} cur={cur} prefs={prefs} curShape={curShape} curKeys={curKeys} playingId={playingId} onGo={go} onListen={listen} />
+              {swapMode && <p className="kbd-hint">Trocando {chordText(cur, prefs)}: o acorde escolhido entra no lugar dele.</p>}
+              <Destinations key={`${chordId(origin)}${kid(key)}${originAt}`} moves={moves} cur={origin} prefs={prefs} curShape={originShape} curKeys={originKeys} playingId={playingId} onGo={go} onListen={listen} />
             </>
           ) : (
             <div className="legend">
