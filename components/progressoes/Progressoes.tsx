@@ -19,6 +19,7 @@ const OUTCOMES: Record<Outcome, string> = {
   saved: "Progressão salva.",
   pending: "Salva neste aparelho. Vai para a conta quando a conexão voltar.",
   rejected: "Salva só neste aparelho: o servidor recusou.",
+  full: "Salva só neste aparelho: a conta chegou ao limite de 200 progressões.",
   expired: "Sua sessão expirou. A progressão fica neste aparelho até você entrar de novo.",
 };
 const PAGE = 20;
@@ -140,7 +141,7 @@ function Mine() {
                   prefs={prefs}
                   author="Você"
                   visibility={!userId ? "Só neste aparelho" : s.public ? "Pública" : "Privada"}
-                  note={!s.pending ? undefined : !s.rejected ? "Só neste aparelho, ainda não enviada" : s.chords.length > 128 ? "Não foi para a conta: passa de 128 acordes" : "Não foi para a conta: o servidor recusou"}
+                  note={!s.pending ? undefined : !s.rejected ? "Só neste aparelho, ainda não enviada" : s.rejected === "limit" ? "Não foi para a conta: limite de 200 progressões" : s.chords.length > 128 ? "Não foi para a conta: passa de 128 acordes" : "Não foi para a conta: o servidor recusou"}
                 >
                   {userId && <FavoriteToggle target={{ kind: "progression", progression_id: s.id }} what={s.name} blocked={s.pending ? "Dá para favoritar depois que for enviada à conta." : undefined} />}
                   <button type="button" className="btn btn-quiet" onClick={() => open(s)}>Abrir no explorador</button>

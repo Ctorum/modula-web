@@ -4,9 +4,11 @@ const apiUrl = () => process.env.NEXT_PUBLIC_API_URL ?? `${location.protocol}//$
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  retryAfter: number;
+  constructor(status: number, message: string, retryAfter = 0) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -27,8 +29,13 @@ export async function request<T>(path: string, { method = "GET", body }: { metho
   }
   const envelope = await res.json().catch(() => null);
   if (res.status === 401 && token && getSession()?.token === token) setSession(null, true);
-  if (!res.ok) throw new ApiError(res.status, envelope?.message ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, envelope?.message ?? res.statusText, Number(res.headers.get("Retry-After")) || 0);
   return envelope?.data as T;
+}
+
+export function tooManyAttempts(error: unknown) {
+  const seconds = error instanceof ApiError ? error.retryAfter : 0;
+  return seconds ? `Muitas tentativas. Tente de novo em ${Math.ceil(seconds / 60)} min.` : "Muitas tentativas. Espere um pouco e tente de novo.";
 }
 
 export function errorMessage(error: unknown, byStatus: Record<number, string> = {}) {

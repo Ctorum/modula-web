@@ -28,6 +28,7 @@ const SAVE_MESSAGES: Record<Outcome, string> = {
   saved: "Progressão salva.",
   pending: "Salva neste aparelho. Vai para a conta quando a conexão voltar.",
   rejected: "Salva só neste aparelho: o servidor recusou.",
+  full: "Salva só neste aparelho: a conta chegou ao limite de 200 progressões.",
   expired: "Sua sessão expirou. A progressão fica neste aparelho até você entrar de novo.",
 };
 const EXAMPLES = ["C", "Am7", "G7", "Dm7"];

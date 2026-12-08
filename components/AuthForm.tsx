@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, errorMessage } from "@/lib/api";
+import { ApiError, errorMessage, tooManyAttempts } from "@/lib/api";
 import { authenticate, useExpired, useSession, VOICING_DRAFT } from "@/lib/session";
 import { focusAccountAfterLogin } from "./AccountNav";
 import "./account.css";
@@ -49,7 +49,7 @@ export function AuthForm() {
         400: rule,
         401: "E-mail ou senha incorretos.",
         409: "Esse e-mail já tem conta. Use “Entrar”.",
-        429: "Muitas tentativas. Espere um pouco e tente de novo.",
+        429: tooManyAttempts(err),
       }));
     } finally {
       setBusy(false);
